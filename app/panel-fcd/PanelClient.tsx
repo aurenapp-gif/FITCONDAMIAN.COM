@@ -40,6 +40,7 @@ export type Datos = {
   gastos: Gasto[];
   ventasExcluidas: Record<string, { fecha: string; motivo?: string }>;
   comisiones: Record<string, number>;
+  tareasHechas: Record<string, string>;
 };
 // Métodos de cobro manual y comisión por defecto (%) cuando no se apunta lo que llega neto.
 const METODOS_COBRO: [string, number][] = [["Transferencia", 0], ["Bizum", 0], ["Efectivo", 0], ["Sequra", 20.97], ["PayPal", 3.4], ["Tarjeta (TPV)", 1.5], ["Otro", 0]];
@@ -67,6 +68,7 @@ const OBJETIVOS = { responden: 15, final: 25, datos: 70, agendan: 60, vienen: 70
 
 const PESTANAS = [
   ["resumen", "Resumen"],
+  ["tareas", "Tareas"],
   ["agenda", "Agenda"],
   ["estudio", "Estudio y propuestas"],
   ["embudo", "Embudo"],
@@ -78,6 +80,18 @@ const PESTANAS = [
   ["fuentes", "Orígenes y conexiones"],
 ] as const;
 type Pestana = (typeof PESTANAS)[number][0];
+
+// Iconos de la barra lateral (trazo simple, 24x24).
+const ICONOS: Record<string, string> = {
+  resumen: "M3 12l9-8 9 8M5 10v10h14V10", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4",
+  estudio: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z", embudo: "M3 4h18l-7 9v6l-4 2v-8z", captacion: "M4 20v-1a5 5 0 0 1 10 0v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 11l2 2 4-4",
+  anuncios: "M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 9a4 4 0 0 1 0 6", gastos: "M3 7h18v12H3zM3 11h18M7 15h3", ventas: "M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2",
+  contenido: "M4 5h16v14H4zM10 9l5 3-5 3z", fuentes: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+};
+function Icono({ k }: { k: string }) {
+  return <svg className="pn-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONOS[k] || ICONOS.resumen} /></svg>;
+}
+const fmtLargo = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long" });
 
 // ---------- Utilidades ----------
 const fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -759,7 +773,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   // ----- Embudo interactivo -----
   const capas = [{ id: "entran", nombre: "Entran", n: e.entran }, ...pasos.map((p) => ({ id: p.id, nombre: p.nombre, n: p.a }))];
   const anchoCapa = (n: number) => 24 + 76 * Math.pow(Math.max(0, n) / Math.max(1, e.entran), 0.45);
-  const COLORES_CAPA = ["#2b2a2e", "#4a3b57", "#6b4a82", "#8f57a8", "#b46bbf", "#d77fc4", "#ec9ccd"];
+  const COLORES_CAPA = ["#1d1d20", "#5b2e30", "#97403c", "#c94e46", "#e8564d", "#ef7d72", "#f5a69d"];
   const sel = pasos.find((p) => p.id === (pasoSel || cuello?.id || "responden")) || pasos[0];
   const vistaEmbudo = (
     <div className="pn-fun">
@@ -925,6 +939,34 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     detalleEmbudo = <>{cab}<div className="pn-fun-det-cuerpo">{cuerpo}</div></>;
   }
 
+  // ----- Tareas: lo pendiente, sacado de los datos -----
+  type Tarea = { id: string; tipo: "Llamadas" | "Mensajes" | "Ventas"; titulo: string; detalle?: React.ReactNode; vence: string; prioridad: "Alta" | "Media" | "Baja"; agenda?: ReturnType<typeof evaluar> };
+  const hace30 = sumarDias(hoy, -30), hace21 = sumarDias(hoy, -21), en7 = sumarDias(hoy, 7);
+  const tareas: Tarea[] = [];
+  datos.agendas.filter((a) => a.estado !== "CANCELLED" && String(a.fecha).slice(0, 10) >= hace30 && String(a.fecha).slice(0, 10) <= en7).forEach((a) => {
+    const l = evaluar(a); const d = String(a.fecha).slice(0, 10); const quien = a.nombre || "sin nombre";
+    if (!l.pasada) tareas.push({ id: `llamada:${a.id}`, tipo: "Llamadas", titulo: `Llamada con ${quien} a las ${String(a.fecha).slice(11, 16)}`, detalle: a.instagram ? igLink(a.instagram) : undefined, vence: d, prioridad: "Media" });
+    else if (!l.asistio || (l.asistio === "si" && !l.vendido)) tareas.push({ id: `marcar:${a.id}`, tipo: "Llamadas", titulo: `Marcar cómo fue la llamada con ${quien}`, detalle: `Fue el ${dia(d)}`, vence: d, prioridad: "Alta", agenda: l });
+    else if (l.asistio === "no") tareas.push({ id: `reagendar:${a.id}`, tipo: "Llamadas", titulo: `Reagendar a ${quien} (no vino)`, detalle: a.instagram ? igLink(a.instagram) : a.telefono || undefined, vence: sumarDias(d, 1), prioridad: "Media" });
+    else if (l.vendido === "no") tareas.push({ id: `seguimiento:${a.id}`, tipo: "Ventas", titulo: `Seguimiento a ${quien} (vino y no compró)`, detalle: a.instagram ? igLink(a.instagram) : a.telefono || undefined, vence: sumarDias(d, 3), prioridad: "Media" });
+  });
+  const vistosT = new Set<string>();
+  Object.values(datos.embudo).filter((d) => d.fecha >= hace21 && d.pd).forEach((d) => ORIGENES.forEach(([o]) => {
+    const p = d.pd?.[o]; if (!p) return;
+    (p.sin_contestar || []).forEach((x) => { if (vistosT.has(x.c)) return; vistosT.add(x.c); tareas.push({ id: `responder:${x.c}`, tipo: "Mensajes", titulo: `Responder a ${x.u ? `@${x.u}` : "una conversación"}: se quedó sin respuesta`, detalle: <>{x.u && igLink(x.u)} <q>{x.ult}</q></>, vence: sumarDias(hoy, -Math.max(1, Math.round(x.h / 24))), prioridad: "Alta" }); });
+    (p.datos || []).forEach((x) => { if (conAgendaIds.has(x.c) || vistosT.has(`d${x.c}`)) return; vistosT.add(`d${x.c}`); tareas.push({ id: `agenda:${x.c}`, tipo: "Mensajes", titulo: `Enviar el enlace del calendario a ${x.u ? `@${x.u}` : "una persona"}: dio sus datos y no agendó`, detalle: x.u ? igLink(x.u) : undefined, vence: sumarDias(d.fecha, 1), prioridad: "Alta" }); });
+  }));
+  ventasPeriodo.nuevas.filter((c) => c.pendiente > 0).forEach((c) => tareas.push({ id: `cobro:${c.clave}`, tipo: "Ventas", titulo: `Revisar el cobro pendiente de ${c.nombre || c.email || "una clienta"} (${eur(c.pendiente)})`, detalle: c.fuente.startsWith("estimado") ? `Valor ${c.fuente}: confírmalo en Llamadas y ventas` : undefined, vence: hoy, prioridad: "Baja" }));
+  const [hechas, setHechas] = useState<Record<string, string>>(datos.tareasHechas || {});
+  const [filtroTarea, setFiltroTarea] = useState<"Todas" | Tarea["tipo"]>("Todas");
+  const tareasAbiertas = tareas.filter((t) => !hechas[t.id] && t.vence <= hoy).length;
+  async function marcarTarea(id: string, hecha: boolean) {
+    const prev = hechas;
+    setHechas((h) => { const n = { ...h }; if (hecha) n[id] = new Date().toISOString(); else delete n[id]; return n; });
+    try { const r = await fetch("/api/panel/tareas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, hecha }) }); if (!r.ok) throw new Error(); }
+    catch { setHechas(prev); setError("No se ha podido guardar la tarea. Vuelve a intentarlo."); }
+  }
+
   const bloqueEmbudo = (
     <div className="pn-embudo">
       {[{ nombre: "Entran", n: e.entran }, ...pasos.map((p) => ({ nombre: p.nombre, n: p.a }))].map((s, k) => {
@@ -954,7 +996,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
         <div className="pn-marca"><span className="pn-logo">FCD</span><div><b>Fit con Damián</b><small>Panel interno</small></div></div>
         <nav className="pn-nav" aria-label="Secciones">
           {PESTANAS.map(([k, n]) => (
-            <button key={k} type="button" aria-current={pestana === k ? "page" : undefined} onClick={() => irA(k)}>{n}{k === "ventas" && pendientes > 0 && <span className="pn-badge">{pendientes}</span>}</button>
+            <button key={k} type="button" aria-current={pestana === k ? "page" : undefined} onClick={() => irA(k)}><span className="pn-nav-et"><Icono k={k} />{n}</span>{k === "ventas" && pendientes > 0 && <span className="pn-badge">{pendientes}</span>}{k === "tareas" && tareasAbiertas > 0 && <span className="pn-badge">{tareasAbiertas}</span>}</button>
           ))}
         </nav>
         <div className="pn-side-pie">
@@ -967,6 +1009,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
       <main className="pn-main">
         <header className="pn-top">
           <div>
+            <span className="pn-fecha">{fmtLargo.format(new Date()).replace(/^./, (c) => c.toUpperCase())} · <Icono k={pestana} /> {PESTANAS.find(([k]) => k === pestana)?.[1]}</span>
             <h1>{PESTANAS.find(([k]) => k === pestana)?.[1]}</h1>
             <p className="pn-sub">{nombrePeriodo.charAt(0).toUpperCase() + nombrePeriodo.slice(1)} · embudo actualizado {hace(datos.meta.embudo)}</p>
           </div>
@@ -975,6 +1018,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
               {PERIODOS.map((p) => <button key={p} type="button" aria-pressed={periodo === p} onClick={() => setPeriodo(p)}>{p === "mes" ? "Este mes" : `${p} d`}</button>)}
             </div>
             <button type="button" className="pn-btn" disabled={!!actualizando || !conexiones.ninjo} onClick={() => actualizar(true)}>{actualizando ? "Actualizando…" : "↻ Actualizar"}</button>
+            <span className="pn-avatar" aria-hidden="true">D</span>
           </div>
         </header>
 
@@ -1128,6 +1172,59 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             </Seccion>
           </>
         )}
+
+        {pestana === "tareas" && (() => {
+          const lista = tareas.filter((t) => filtroTarea === "Todas" || t.tipo === filtroTarea);
+          const grupos: [string, Tarea[]][] = [
+            ["Vencidas", lista.filter((t) => !hechas[t.id] && t.vence < hoy)],
+            ["Hoy", lista.filter((t) => !hechas[t.id] && t.vence === hoy)],
+            ["Próximas", lista.filter((t) => !hechas[t.id] && t.vence > hoy).sort((a, b) => (a.vence < b.vence ? -1 : 1))],
+            ["Hechas", lista.filter((t) => hechas[t.id])],
+          ];
+          const n = (g: string) => grupos.find((x) => x[0] === g)?.[1].length || 0;
+          return (
+            <>
+              <div className="pn-kpis pn-kpis-4">
+                <Kpi destacado etiqueta="Vencidas" valor={int(n("Vencidas"))} pie="ya deberían estar hechas" />
+                <Kpi etiqueta="Para hoy" valor={int(n("Hoy"))} pie={fmtLargo.format(new Date())} />
+                <Kpi etiqueta="Próximas" valor={int(n("Próximas"))} pie="próximos 7 días" />
+                <Kpi etiqueta="Hechas" valor={int(n("Hechas"))} pie="marcadas como hechas" />
+              </div>
+              <div className="pn-chips" role="group" aria-label="Tipo de tarea">
+                {(["Todas", "Llamadas", "Mensajes", "Ventas"] as const).map((t) => <button key={t} type="button" aria-pressed={filtroTarea === t} onClick={() => setFiltroTarea(t)}>{t} <span className="pn-chip-n">{t === "Todas" ? tareas.filter((x) => !hechas[x.id]).length : tareas.filter((x) => x.tipo === t && !hechas[x.id]).length}</span></button>)}
+              </div>
+              {error && <p className="pn-err" role="alert">{error}</p>}
+              <div className="pn-tareas">
+                {grupos.map(([g, l]) => (
+                  <section key={g} className={`pn-panel pn-tgrupo${g === "Vencidas" && l.length ? " is-venc" : ""}`}>
+                    <div className="pn-panel-head"><h2>{g} <span className="pn-chip-n">{l.length}</span></h2></div>
+                    {l.length ? (
+                      <ul className="pn-tlista">
+                        {l.slice(0, g === "Hechas" ? 15 : 60).map((t) => (
+                          <li key={t.id} className={hechas[t.id] ? "is-hecha" : ""}>
+                            <button type="button" className="pn-tcheck" aria-pressed={Boolean(hechas[t.id])} aria-label={hechas[t.id] ? "Marcar como pendiente" : "Marcar como hecha"} onClick={() => marcarTarea(t.id, !hechas[t.id])}>{hechas[t.id] ? "✓" : ""}</button>
+                            <div className="pn-tcuerpo">
+                              <b>{t.titulo}</b>
+                              {t.detalle && <span className="pn-tdet">{t.detalle}</span>}
+                              {t.agenda && !hechas[t.id] && (
+                                <span className="pn-tmarcar">
+                                  ¿Vino? <SiNo valor={t.agenda.asistio} etiqueta="¿Vino?" onCambio={(v) => marcar(t.agenda!.id, { asistio: v })} />
+                                  ¿Compró? <SiNo valor={t.agenda.vendido} etiqueta="¿Compró?" desactivado={t.agenda.asistio !== "si"} onCambio={(v) => marcar(t.agenda!.id, { asistio: "si", vendido: v })} />
+                                </span>
+                              )}
+                            </div>
+                            <span className="pn-ttags"><span className={`pn-pill ${t.prioridad === "Alta" ? "tono-bad" : t.prioridad === "Media" ? "tono-warn" : "tono-neutro"}`}>{t.prioridad}</span><span className="pn-pill tono-neutro">{g === "Hoy" ? "Hoy" : dia(t.vence)}</span></span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="pn-vacio">Nada por aquí 🎉</p>}
+                  </section>
+                ))}
+              </div>
+              <p className="pn-sub">Las tareas salen solas de tus datos: llamadas de la agenda, conversaciones de Ninjo que se quedaron sin respuesta, personas que dieron sus datos y no agendaron, y cobros pendientes. Se actualizan cada hora.</p>
+            </>
+          );
+        })()}
 
         {pestana === "agenda" && (
           <>
