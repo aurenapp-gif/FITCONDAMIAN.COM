@@ -237,6 +237,8 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
     embudo[d] = doc;
   }
   const contenido: Record<string, { post: string; fecha: string; entran: number; conversan: number; final: number; datos: number; ids: string[] }> = {};
+  type Recorrido = { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean };
+  const recorridos: Record<string, Recorrido> = {};
   const vistos = new Set<string>();
   convs.forEach((c) => {
     const r = clasificar(c);
@@ -246,6 +248,15 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
     const clave = `${r.dia}|${r.origen}|${r.contacto}`;
     if (vistos.has(clave)) return;
     vistos.add(clave);
+    // Recorrido de la persona: cuándo entró, por dónde, cuándo respondió.
+    {
+      const ms = (c.messages || []).filter((m) => m.sent_at && m.status !== "FAILED").sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
+      const t0 = String(ms[0]?.sent_at || "");
+      const resp = r.origen === "mensaje" ? t0 : String(ms.find((m) => m.direction === "INBOUND" && m.type !== "COMMENT" && String(m.sent_at) > t0)?.sent_at || "");
+      const ult = String(ms[ms.length - 1]?.sent_at || "");
+      const prev = recorridos[r.contacto];
+      if (!prev || t0 < prev.entrada) recorridos[r.contacto] = { u: c.contact_username || "", origen: r.origen, entrada: t0, respondio: resp || undefined, ultimo: ult, post: r.post || undefined, n: ms.length };
+    }
     const inc = (k: string, v = 1) => { e[`${r.origen}_${k}`] = (e[`${r.origen}_${k}`] as number) + v; };
     const llega = final.has(r.contacto), da = datos.has(r.contacto);
     inc("entran");
@@ -291,6 +302,13 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
       e[`ap_${t}_resp`] = ((e[`ap_${t}_resp`] as number) || 0) + (resp ? 1 : 0);
     });
   });
+
+  Object.entries(recorridos).forEach(([id, rc]) => { if (final.has(id)) rc.final = true; if (datos.has(id)) rc.datos = true; });
+  const recGuardado = await leer<Record<string, Recorrido>>("recorridos", {});
+  const limiteRec = sumarDias(hoy, -150);
+  Object.entries(recorridos).forEach(([id, rc]) => { const p = recGuardado[id]; recGuardado[id] = p && p.entrada < rc.entrada ? { ...rc, entrada: p.entrada, origen: p.origen } : rc; });
+  Object.keys(recGuardado).forEach((id) => { if (String(recGuardado[id].entrada).slice(0, 10) < limiteRec) delete recGuardado[id]; });
+  await guardar("recorridos", recGuardado); await marcarSync("recorridos");
 
   const ahora = new Date().toISOString();
   const embGuardado = await leer<Record<string, unknown>>("embudo", {});

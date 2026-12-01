@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 // ---------- Tipos de los datos guardados ----------
 type Origen = "bienvenida" | "saludo" | "historia" | "leadmagnet" | "comentario" | "palabra" | "mensaje";
@@ -41,6 +41,7 @@ export type Datos = {
   ventasExcluidas: Record<string, { fecha: string; motivo?: string }>;
   comisiones: Record<string, number>;
   tareasHechas: Record<string, string>;
+  recorridos: Record<string, { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean }>;
 };
 // Métodos de cobro manual y comisión por defecto (%) cuando no se apunta lo que llega neto.
 const METODOS_COBRO: [string, number][] = [["Transferencia", 0], ["Bizum", 0], ["Efectivo", 0], ["Sequra", 20.97], ["PayPal", 3.4], ["Tarjeta (TPV)", 1.5], ["Otro", 0]];
@@ -69,6 +70,7 @@ const OBJETIVOS = { responden: 15, final: 25, datos: 70, agendan: 60, vienen: 70
 const PESTANAS = [
   ["resumen", "Resumen"],
   ["tareas", "Tareas"],
+  ["recorrido", "Recorrido"],
   ["agenda", "Agenda"],
   ["estudio", "Estudio y propuestas"],
   ["embudo", "Embudo"],
@@ -83,7 +85,7 @@ type Pestana = (typeof PESTANAS)[number][0];
 
 // Iconos de la barra lateral (trazo simple, 24x24).
 const ICONOS: Record<string, string> = {
-  resumen: "M3 12l9-8 9 8M5 10v10h14V10", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4",
+  resumen: "M3 12l9-8 9 8M5 10v10h14V10", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", recorrido: "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 17h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
   estudio: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z", embudo: "M3 4h18l-7 9v6l-4 2v-8z", captacion: "M4 20v-1a5 5 0 0 1 10 0v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 11l2 2 4-4",
   anuncios: "M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 9a4 4 0 0 1 0 6", gastos: "M3 7h18v12H3zM3 11h18M7 15h3", ventas: "M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2",
   contenido: "M4 5h16v14H4zM10 9l5 3-5 3z", fuentes: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -1020,6 +1022,37 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     return m;
   }, new Map<string, { campana: string; gasto: number; seguidoras: number; responden: number; agendan: number; compran: number; facturacion: number }>()).values()).filter((c) => c.gasto > 0).sort((a, b) => b.gasto - a.gasto);
 
+  // ----- Recorrido de cada persona: desde que entra hasta que compra -----
+  const [recFiltro, setRecFiltro] = useState(0);
+  const [recBusca, setRecBusca] = useState("");
+  const [recOrigen, setRecOrigen] = useState<"todas" | Origen>("todas");
+  const [recAbierto, setRecAbierto] = useState("");
+  const [recMas, setRecMas] = useState(150);
+  const agendasPorContacto = new Map<string, Agenda[]>();
+  datos.agendas.forEach((a) => { if (!a.contacto) return; agendasPorContacto.set(a.contacto, [...(agendasPorContacto.get(a.contacto) || []), a]); });
+  const ETAPAS = ["Entró", "Respondió", "Llegó al final", "Dio sus datos", "Agendó llamada", "Vino", "Compró"];
+  const recorridosLista = Object.entries(datos.recorridos || {}).filter(([, r]) => String(r.entrada).slice(0, 10) >= desde).map(([id, r]) => {
+    const ags = (agendasPorContacto.get(id) || []).slice().sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+    const ag = ags.find((a) => a.estado !== "CANCELLED") || ags[0];
+    const l = ag ? evaluar(ag) : null;
+    const venta = Boolean(l && l.vendido === "si");
+    const cobro = venta && ag ? cobradas.filter((v) => (v.agendaId === ag.id || (ag.email && v.email === String(ag.email).toLowerCase())) && v.fecha >= String(ag.fecha).slice(0, 10)).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))[0] : undefined;
+    const etapa = venta ? 6 : l?.asistio === "si" ? 5 : ag && ag.estado !== "CANCELLED" ? 4 : r.datos ? 3 : r.final ? 2 : r.respondio ? 1 : 0;
+    return { id, ...r, ag, l, cancelada: Boolean(ag && ag.estado === "CANCELLED"), venta, importe: venta ? l?.importe || 0 : 0, fechaCompra: cobro?.fecha || (venta ? ag?.fecha : undefined), etapa, nombre: ag?.nombre || "" };
+  }).sort((a, b) => (a.entrada < b.entrada ? 1 : -1));
+  const recFiltrados = recorridosLista.filter((r) => r.etapa >= recFiltro && (recOrigen === "todas" || r.origen === recOrigen) && (!recBusca || `${r.u} ${r.nombre}`.toLowerCase().includes(recBusca.toLowerCase())));
+  const recCuenta = ETAPAS.map((_, i) => recorridosLista.filter((r) => (recOrigen === "todas" || r.origen === recOrigen) && r.etapa >= i).length);
+  const mediana = (xs: number[]) => { const v = xs.filter((x) => Number.isFinite(x) && x >= 0).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+  const horasEntre = (a?: string, b?: string) => (a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 36e5 : NaN);
+  const recTiempos = {
+    responde: mediana(recorridosLista.map((r) => horasEntre(r.entrada, r.respondio))),
+    agenda: mediana(recorridosLista.filter((r) => r.ag && r.respondio).map((r) => horasEntre(r.respondio, r.ag!.reservada))),
+    llamada: mediana(recorridosLista.filter((r) => r.ag).map((r) => horasEntre(r.ag!.reservada, r.ag!.fecha))),
+    compra: mediana(recorridosLista.filter((r) => r.venta && r.ag).map((r) => horasEntre(r.entrada, r.fechaCompra))),
+  };
+  const durTxt = (h: number | null) => (h == null || !Number.isFinite(h) ? "—" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} días`);
+  const ORIGEN_NOMBRE = Object.fromEntries(ORIGENES) as Record<string, string>;
+
   const bloqueEmbudo = (
     <div className="pn-embudo">
       {[{ nombre: "Entran", n: e.entran }, ...pasos.map((p) => ({ nombre: p.nombre, n: p.a }))].map((s, k) => {
@@ -1278,6 +1311,68 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             </>
           );
         })()}
+
+        {pestana === "recorrido" && (
+          <Seccion titulo="De seguidora a clienta, persona a persona" sub={`Personas que empezaron a hablar con vosotros ${nombrePeriodo}: por dónde entraron, cuándo respondieron, si llegaron a la llamada y si compraron. Pincha en una persona para ver su línea de tiempo.`}>
+            <div className="pn-rec-embudo">
+              {ETAPAS.map((n, i) => (
+                <button key={n} type="button" className={`pn-rec-paso${recFiltro === i ? " is-sel" : ""}`} onClick={() => setRecFiltro(i)}>
+                  <b>{int(recCuenta[i])}</b><span>{n}</span>{i > 0 && <small>{pct(ratio(recCuenta[i], recCuenta[i - 1]))} del paso anterior</small>}
+                </button>
+              ))}
+            </div>
+            <div className="pn-kpis pn-kpis-4">
+              <Kpi etiqueta="Tardan en responder" valor={durTxt(recTiempos.responde)} pie="desde el primer mensaje (mediana)" />
+              <Kpi etiqueta="De responder a agendar" valor={durTxt(recTiempos.agenda)} pie="mediana de las que agendan" />
+              <Kpi etiqueta="De agendar a la llamada" valor={durTxt(recTiempos.llamada)} pie="entre la reserva y la llamada" />
+              <Kpi etiqueta="De entrar a comprar" valor={durTxt(recTiempos.compra)} pie="ciclo completo de las que compran" />
+            </div>
+            <div className="pn-rec-filtros">
+              <input type="search" placeholder="Buscar por usuario o nombre" value={recBusca} onChange={(ev) => setRecBusca(ev.target.value)} aria-label="Buscar persona" />
+              <select value={recOrigen} onChange={(ev) => setRecOrigen(ev.target.value as "todas" | Origen)} aria-label="Por dónde entró">
+                <option value="todas">Todas las entradas</option>
+                {ORIGENES.map(([o, n]) => <option key={o} value={o}>{n}</option>)}
+              </select>
+              <span className="pn-sub">{int(recFiltrados.length)} personas{recFiltro > 0 ? ` · han llegado al menos a «${ETAPAS[recFiltro]}»` : ""}</span>
+            </div>
+            <div className="pn-tablewrap">
+              <table className="pn-table pn-rec-tabla">
+                <thead><tr><th>Persona</th><th>Entró por</th>{ETAPAS.map((n) => <th key={n} className="c">{n}</th>)}<th className="r">Importe</th></tr></thead>
+                <tbody>
+                  {recFiltrados.slice(0, recMas).map((r) => {
+                    const fechas = [r.entrada, r.respondio || "", r.final ? "✓" : "", r.datos ? "✓" : "", r.ag && !r.cancelada ? r.ag.reservada : "", r.l?.asistio === "si" ? r.ag?.fecha || "✓" : r.l?.asistio === "no" ? "no" : "", r.venta ? r.fechaCompra || "✓" : r.l?.vendido === "no" ? "no" : ""];
+                    return (
+                      <Fragment key={r.id}>
+                        <tr className={`pn-rec-fila${recAbierto === r.id ? " is-open" : ""}`} onClick={() => setRecAbierto(recAbierto === r.id ? "" : r.id)}>
+                          <td>{r.u ? <b>@{r.u}</b> : <span className="pn-sub">sin usuario</span>}{r.nombre && <small className="pn-rec-nombre">{r.nombre}</small>}</td>
+                          <td><span className="pn-rec-origen" style={{ background: COLOR_ORIGEN[r.origen as Origen] || "#999" }} />{ORIGEN_NOMBRE[r.origen] || r.origen}</td>
+                          {fechas.map((f, i) => <td key={i} className="c">{!f ? <span className="pn-rec-no">·</span> : f === "no" ? <span className="pn-rec-x">✕</span> : f === "✓" ? <span className="pn-rec-si">✓</span> : <span className="pn-rec-si" title={fechaHora(f)}>{dia(f)}</span>}</td>)}
+                          <td className="r">{r.venta ? <b>{eur(r.importe)}</b> : "—"}</td>
+                        </tr>
+                        {recAbierto === r.id && (
+                          <tr className="pn-rec-det"><td colSpan={ETAPAS.length + 3}>
+                            <ol className="pn-rec-linea">
+                              <li className="is-si"><b>Entró</b> por {ORIGEN_NOMBRE[r.origen] || r.origen} · {fechaHora(r.entrada)}{r.post && <> · <a href={`https://www.instagram.com/p/${r.post}/`} target="_blank" rel="noopener noreferrer">ver publicación</a></>}</li>
+                              <li className={r.respondio ? "is-si" : ""}><b>{r.respondio ? "Respondió" : "No ha respondido"}</b>{r.respondio && <> · {fechaHora(r.respondio)} ({durTxt(horasEntre(r.entrada, r.respondio))} después)</>}</li>
+                              <li className={r.final ? "is-si" : ""}><b>{r.final ? "Llegó al final de la conversación" : "No llegó al final"}</b>{r.datos && " · dio sus datos"}</li>
+                              {r.ag ? <li className={r.cancelada ? "is-no" : "is-si"}><b>{r.cancelada ? "Agendó y canceló" : "Agendó llamada"}</b> · reservó el {fechaHora(r.ag.reservada)} para el {fechaHora(r.ag.fecha)}{r.ag.setter === "sí" ? " · la agendó el setter" : ""}</li> : <li><b>No ha agendado</b></li>}
+                              {r.ag && !r.cancelada && <li className={r.l?.asistio === "si" ? "is-si" : r.l?.asistio === "no" ? "is-no" : ""}><b>{r.l?.asistio === "si" ? "Vino a la llamada" : r.l?.asistio === "no" ? "No vino" : r.l?.pasada ? "Llamada sin marcar" : "Llamada pendiente"}</b></li>}
+                              {r.ag && r.l?.asistio === "si" && <li className={r.venta ? "is-si" : r.l?.vendido === "no" ? "is-no" : ""}><b>{r.venta ? `Compró · ${eur(r.importe)}` : r.l?.vendido === "no" ? "No compró" : "Sin marcar si compró"}</b>{r.venta && r.fechaCompra && <> · {dia(r.fechaCompra)} · {durTxt(horasEntre(r.entrada, r.fechaCompra))} desde que entró</>}</li>}
+                              <li className="pn-rec-ult">Último mensaje: {fechaHora(r.ultimo)} · {int(r.n)} mensajes en la conversación{r.u && <> · {igLink(r.u)}</>}</li>
+                            </ol>
+                          </td></tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                  {!recFiltrados.length && <tr><td colSpan={ETAPAS.length + 3} className="pn-vacio">{Object.keys(datos.recorridos || {}).length ? "Nadie con estos filtros." : "Los recorridos se empiezan a guardar en la próxima actualización completa (cada hora)."}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {recFiltrados.length > recMas && <button type="button" className="pn-link" onClick={() => setRecMas(recMas + 300)}>Ver más ({int(recFiltrados.length - recMas)} restantes)</button>}
+            <p className="pn-sub">Solo aparecen las personas con conversación en Ninjo (bienvenida, mensaje a seguidora, historia, comentario o mensaje suyo); las seguidoras a las que nadie escribió no tienen recorrido. La compra se marca en la llamada o se detecta sola cuando el correo coincide con Hotmart o Stripe.</p>
+          </Seccion>
+        )}
 
         {pestana === "agenda" && (
           <>
