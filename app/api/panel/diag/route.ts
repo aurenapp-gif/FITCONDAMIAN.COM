@@ -59,6 +59,25 @@ export async function GET(req: Request) {
     const mes = todas.filter((v) => v.fecha.slice(0, 10) >= desde);
     return NextResponse.json({ desde, cash: mes.reduce((t, v) => t + v.importe, 0), cobros: mes.length, clientas: filas.length, nuevas: filas.filter((f) => f.nueva).length, filas });
   }
+  if (q._rec) {
+    // Resumen de recorridos desde una fecha: cuántas personas llegan a cada paso (aproximado, sin cruce por correo).
+    const { leer } = await import("../../../_panel/store");
+    const [rec, ags, res] = await Promise.all([
+      leer<Record<string, { origen: string; entrada: string; respondio?: string; final?: boolean; datos?: boolean }>>("recorridos", {}),
+      leer<{ id: string; contacto: string; estado: string }[]>("agendas", []),
+      leer<Record<string, { asistio?: string; vendido?: string }>>("resultados", {}),
+    ]);
+    const desde = String(q._rec).length === 10 ? String(q._rec) : "2026-11-01";
+    const porC = new Map<string, { a: boolean; v: boolean; c: boolean }>();
+    ags.filter((a) => a.estado !== "CANCELLED").forEach((a) => { const x = porC.get(a.contacto) || { a: false, v: false, c: false }; const z = res[a.id] || {}; x.a = true; if (z.asistio === "si" || a.estado === "SHOWED") x.v = true; if (z.vendido === "si") x.c = true; porC.set(a.contacto, x); });
+    const out: Record<string, Record<string, number>> = {};
+    Object.entries(rec).filter(([, r]) => r.entrada.slice(0, 10) >= desde).forEach(([id, r]) => {
+      const o = (out[r.origen] ||= { entro: 0, respondio: 0, final: 0, datos: 0, agendo: 0, vino: 0, compro: 0 }); const t = (out.TOTAL ||= { entro: 0, respondio: 0, final: 0, datos: 0, agendo: 0, vino: 0, compro: 0 });
+      const y = porC.get(id);
+      [o, t].forEach((z) => { z.entro++; if (r.respondio) z.respondio++; if (r.final) z.final++; if (r.datos) z.datos++; if (y?.a) z.agendo++; if (y?.v) z.vino++; if (y?.c) z.compro++; });
+    });
+    return NextResponse.json({ desde, total_recorridos: Object.keys(rec).length, por_origen: out });
+  }
   if (q._rent) {
     // Cohortes de seguidoras nuevas (bienvenida) por semana: responden → llamada → venta (aproximado, sin cruce por correo).
     const { leer } = await import("../../../_panel/store");
