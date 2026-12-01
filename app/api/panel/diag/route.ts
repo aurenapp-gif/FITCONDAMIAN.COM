@@ -59,6 +59,29 @@ export async function GET(req: Request) {
     const mes = todas.filter((v) => v.fecha.slice(0, 10) >= desde);
     return NextResponse.json({ desde, cash: mes.reduce((t, v) => t + v.importe, 0), cobros: mes.length, clientas: filas.length, nuevas: filas.filter((f) => f.nueva).length, filas });
   }
+  if (q._rent) {
+    // Cohortes de seguidoras nuevas (bienvenida) por semana: responden → llamada → venta (aproximado, sin cruce por correo).
+    const { leer } = await import("../../../_panel/store");
+    const [emb, ags, res, an, ig] = await Promise.all([
+      leer<Record<string, { fecha: string; ids?: Record<string, string[]> } & Record<string, unknown>>>("embudo", {}),
+      leer<{ id: string; contacto: string; estado: string }[]>("agendas", []),
+      leer<Record<string, { asistio?: string; vendido?: string; importe?: number | null }>>("resultados", {}),
+      leer<{ filas?: { fecha: string; gasto: number }[] }>("anuncios", {}),
+      leer<{ seguidores_dia?: Record<string, number> }>("instagram", {}),
+    ]);
+    const r = new Map<string, { a: boolean; v: boolean; c: boolean; i: number }>();
+    ags.filter((a) => a.estado !== "CANCELLED").forEach((a) => { const x = r.get(a.contacto) || { a: false, v: false, c: false, i: 0 }; const z = res[a.id] || {}; x.a = true; if (z.asistio === "si" || a.estado === "SHOWED") x.v = true; if (z.vendido === "si") { x.c = true; x.i += Number(z.importe) || 0; } r.set(a.contacto, x); });
+    const g = new Map<string, number>(); (an.filas || []).forEach((f) => g.set(f.fecha, (g.get(f.fecha) || 0) + f.gasto));
+    const sem: Record<string, Record<string, number>> = {};
+    Object.values(emb).forEach((d) => {
+      const x = new Date(`${d.fecha}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); const k = x.toISOString().slice(0, 10);
+      const s2 = (sem[k] ||= { gasto: 0, seguidoras: 0, contactadas: 0, responden: 0, agendan: 0, vienen: 0, compran: 0, facturado: 0 });
+      s2.gasto += g.get(d.fecha) || 0; s2.seguidoras += Number(ig.seguidores_dia?.[d.fecha]) || 0;
+      s2.contactadas += Number(d.bienvenida_entran) || 0; s2.responden += Number(d.bienvenida_conversan) || 0;
+      (d.ids?.bienvenida || []).forEach((c) => { const y = r.get(c); if (!y) return; if (y.a) s2.agendan++; if (y.v) s2.vienen++; if (y.c) { s2.compran++; s2.facturado += y.i; } });
+    });
+    return NextResponse.json(Object.fromEntries(Object.entries(sem).sort().map(([k, v]) => [k, Object.fromEntries(Object.entries(v).map(([a, b]) => [a, Math.round(b)]))])));
+  }
   if (q._oembed) {
     const tk = process.env.META_ACCESS_TOKEN || process.env.METAACCESSTOKEN || "";
     const u = new URL("https://graph.facebook.com/v26.0/instagram_oembed"); u.searchParams.set("url", q._oembed); u.searchParams.set("omitscript", "true"); u.searchParams.set("access_token", tk);

@@ -462,3 +462,5 @@
   .pn-tareas { grid-template-columns: 1fr; }
   .pn-avatar { display: none; }
 }
+
+.pn-rent-ctl { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -967,6 +967,59 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     catch { setHechas(prev); setError("No se ha podido guardar la tarea. Vuelve a intentarlo."); }
   }
 
+  // ----- Rentabilidad por cohorte: seguidoras que entran cada día → responden → llamada → venta -----
+  const [rentOrigen, setRentOrigen] = useState<"nuevas" | "todas">("nuevas");
+  const [rentVista, setRentVista] = useState<"semana" | "dia">("semana");
+  const resultadoPorContacto = new Map<string, { agenda: boolean; vino: boolean; venta: boolean; importe: number }>();
+  datos.agendas.filter((a) => a.estado !== "CANCELLED").forEach((a) => {
+    const l = evaluar(a); const r = resultadoPorContacto.get(a.contacto) || { agenda: false, vino: false, venta: false, importe: 0 };
+    r.agenda = true; if (l.asistio === "si") r.vino = true; if (l.vendido === "si") { r.venta = true; r.importe += l.importe || 0; }
+    resultadoPorContacto.set(a.contacto, r);
+  });
+  const gastoPorDia = new Map<string, number>();
+  const gastoCampDia = new Map<string, Map<string, number>>();
+  (datos.anuncios?.filas || []).forEach((f) => {
+    gastoPorDia.set(f.fecha, (gastoPorDia.get(f.fecha) || 0) + f.gasto);
+    const m = gastoCampDia.get(f.fecha) || new Map<string, number>(); m.set(f.campana, (m.get(f.campana) || 0) + f.gasto); gastoCampDia.set(f.fecha, m);
+  });
+  const orsRent: Origen[] = rentOrigen === "nuevas" ? ["bienvenida"] : ORIGENES.map((o) => o[0]);
+  type FilaRent = { clave: string; desde: string; hasta: string; gasto: number; seguidoras: number; contactadas: number; responden: number; agendan: number; vienen: number; compran: number; facturacion: number; madura: boolean };
+  const filasRentDia: FilaRent[] = serieDias.map((d) => {
+    const doc = datos.embudo[d];
+    const ids = new Set<string>(); orsRent.forEach((o) => (doc?.ids?.[o] || []).forEach((x) => ids.add(x)));
+    let agendan = 0, vienen = 0, compran = 0, facturacion = 0;
+    ids.forEach((c) => { const r = resultadoPorContacto.get(c); if (!r) return; if (r.agenda) agendan++; if (r.vino) vienen++; if (r.venta) { compran++; facturacion += r.importe; } });
+    return {
+      clave: d, desde: d, hasta: d, gasto: gastoPorDia.get(d) || 0, seguidoras: num(datos.instagram?.seguidores_dia?.[d]),
+      contactadas: orsRent.reduce((t, o) => t + num(doc?.[`${o}_entran`]), 0), responden: orsRent.reduce((t, o) => t + num(doc?.[`${o}_conversan`]), 0),
+      agendan, vienen, compran, facturacion, madura: d <= sumarDias(hoy, -14),
+    };
+  });
+  const lunesDeR = (iso: string) => { const x = new Date(`${iso}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+  const filasRent: FilaRent[] = rentVista === "dia" ? filasRentDia : Array.from(filasRentDia.reduce((m, f) => {
+    const k = lunesDeR(f.desde); const g = m.get(k) || { ...f, clave: k, desde: f.desde, hasta: f.hasta, gasto: 0, seguidoras: 0, contactadas: 0, responden: 0, agendan: 0, vienen: 0, compran: 0, facturacion: 0, madura: true };
+    g.hasta = f.hasta; g.gasto += f.gasto; g.seguidoras += f.seguidoras; g.contactadas += f.contactadas; g.responden += f.responden; g.agendan += f.agendan; g.vienen += f.vienen; g.compran += f.compran; g.facturacion += f.facturacion; g.madura = g.madura && f.madura;
+    m.set(k, g); return m;
+  }, new Map<string, FilaRent>()).values());
+  const totRent = filasRentDia.reduce((t, f) => ({ gasto: t.gasto + f.gasto, seguidoras: t.seguidoras + f.seguidoras, contactadas: t.contactadas + f.contactadas, responden: t.responden + f.responden, agendan: t.agendan + f.agendan, vienen: t.vienen + f.vienen, compran: t.compran + f.compran, facturacion: t.facturacion + f.facturacion }), { gasto: 0, seguidoras: 0, contactadas: 0, responden: 0, agendan: 0, vienen: 0, compran: 0, facturacion: 0 });
+  const veredicto = (f: { gasto: number; facturacion: number; madura?: boolean }): [string, Tono] => {
+    if (!f.gasto) return ["sin gasto", "neutro"];
+    const r = f.facturacion / f.gasto;
+    if (r >= 3) return [`rentable · ${r.toLocaleString("es-ES", { maximumFractionDigits: 1 })}x`, "ok"];
+    if (f.madura === false) return [`madurando · ${r.toLocaleString("es-ES", { maximumFractionDigits: 1 })}x`, "neutro"];
+    if (r >= 1) return [`justo · ${r.toLocaleString("es-ES", { maximumFractionDigits: 1 })}x`, "warn"];
+    return [`no rentable · ${r.toLocaleString("es-ES", { maximumFractionDigits: 1 })}x`, "bad"];
+  };
+  // Estimación por campaña: los resultados de cada día se reparten según el gasto de cada campaña ese día.
+  const rentCampanas = Array.from(filasRentDia.reduce((m, f) => {
+    const camp = gastoCampDia.get(f.desde); if (!camp || !f.gasto) return m;
+    camp.forEach((g, c) => {
+      const p = g / f.gasto; const x = m.get(c) || { campana: c, gasto: 0, seguidoras: 0, responden: 0, agendan: 0, compran: 0, facturacion: 0 };
+      x.gasto += g; x.seguidoras += f.seguidoras * p; x.responden += f.responden * p; x.agendan += f.agendan * p; x.compran += f.compran * p; x.facturacion += f.facturacion * p; m.set(c, x);
+    });
+    return m;
+  }, new Map<string, { campana: string; gasto: number; seguidoras: number; responden: number; agendan: number; compran: number; facturacion: number }>()).values()).filter((c) => c.gasto > 0).sort((a, b) => b.gasto - a.gasto);
+
   const bloqueEmbudo = (
     <div className="pn-embudo">
       {[{ nombre: "Entran", n: e.entran }, ...pasos.map((p) => ({ nombre: p.nombre, n: p.a }))].map((s, k) => {
@@ -1348,6 +1401,63 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
               </div>
               <p className="pn-sub">{incluirGastos ? <>Los costes por bienvenida, conversación, agenda y venta usan <b>{eur(costeCaptacion)}</b>: {eur(anuncios.gasto)} de Meta Ads + {eur(gastosPeriodo.captacion)} de otros gastos de captación del periodo. <button type="button" className="pn-link" onClick={() => irA("gastos")}>Editar gastos →</button></> : <>Solo el gasto de Meta Ads: {eur(anuncios.gasto)}.</>}</p>
             </div>
+            <Seccion titulo="¿Son rentables los anuncios? Seguidoras → responden → llamada → venta"
+              sub="Cada fila sigue a las personas que entraron ese día o esa semana: qué pasó después con ellas, aunque la llamada o la venta llegaran días más tarde. Las cohortes de menos de 14 días aún están «madurando» (les faltan ventas por llegar)."
+              accion={<div className="pn-rent-ctl">
+                <div className="pn-chips" role="group" aria-label="Quién cuenta">
+                  <button type="button" aria-pressed={rentOrigen === "nuevas"} onClick={() => setRentOrigen("nuevas")}>Seguidoras nuevas</button>
+                  <button type="button" aria-pressed={rentOrigen === "todas"} onClick={() => setRentOrigen("todas")}>Todas las entradas</button>
+                </div>
+                <div className="pn-chips" role="group" aria-label="Agrupar">
+                  <button type="button" aria-pressed={rentVista === "semana"} onClick={() => setRentVista("semana")}>Por semana</button>
+                  <button type="button" aria-pressed={rentVista === "dia"} onClick={() => setRentVista("dia")}>Por día</button>
+                </div>
+              </div>}>
+              <div className="pn-kpis">
+                <Kpi destacado etiqueta="Retorno de los anuncios" valor={totRent.gasto ? `${(totRent.facturacion / totRent.gasto).toLocaleString("es-ES", { maximumFractionDigits: 1 })}x` : "—"} pie={`${eur(totRent.facturacion)} vendidos a estas personas por ${eur(totRent.gasto)} de Meta Ads`} />
+                <Kpi etiqueta="Seguidoras nuevas" valor={int(totRent.seguidoras)} pie={`${eur2(coste(totRent.gasto, totRent.seguidoras))} cada una · el setter escribió a ${int(totRent.contactadas)} (${pct(ratio(totRent.contactadas, totRent.seguidoras))})`} />
+                <Kpi etiqueta="Responden" valor={int(totRent.responden)} pie={`${pct(ratio(totRent.responden, totRent.contactadas))} de las contactadas · ${eur2(coste(totRent.gasto, totRent.responden))} cada una`} />
+                <Kpi etiqueta="Llegan a llamada" valor={int(totRent.agendan)} pie={`${pct(ratio(totRent.agendan, totRent.responden))} de las que responden · ${eur(coste(totRent.gasto, totRent.agendan))} cada una`} />
+                <Kpi etiqueta="Compran" valor={int(totRent.compran)} pie={`${pct(ratio(totRent.compran, totRent.agendan))} de las llamadas · ${eur(coste(totRent.gasto, totRent.compran))} por venta`} />
+              </div>
+              <div className="pn-tablewrap">
+                <table className="pn-table">
+                  <thead><tr><th>{rentVista === "semana" ? "Semana" : "Día"}</th><th className="r">Gasto</th><th className="r">Seguidoras nuevas</th><th className="r">Contactadas</th><th className="r">Responden</th><th className="r">Llamada</th><th className="r">Vienen</th><th className="r">Compran</th><th className="r">Facturado</th><th className="r">€ / llamada</th><th className="r">€ / venta</th><th>Veredicto</th></tr></thead>
+                  <tbody>
+                    {filasRent.slice().reverse().map((f) => { const [v, tono] = veredicto(f); return (
+                      <tr key={f.clave}>
+                        <td>{rentVista === "semana" ? `${dia(f.desde)} – ${dia(f.hasta)}` : dia(f.desde)}</td>
+                        <td className="r">{eur(f.gasto)}</td><td className="r">{int(f.seguidoras)}</td><td className="r">{int(f.contactadas)}</td>
+                        <td className="r">{int(f.responden)} <span className="pn-sub">{pct(ratio(f.responden, f.contactadas))}</span></td>
+                        <td className="r">{int(f.agendan)}</td><td className="r">{int(f.vienen)}</td><td className="r"><b>{int(f.compran)}</b></td><td className="r">{eur(f.facturacion)}</td>
+                        <td className="r">{eur(coste(f.gasto, f.agendan))}</td><td className="r">{eur(coste(f.gasto, f.compran))}</td>
+                        <td><span className={`pn-pill tono-${tono}`}>{v}</span></td>
+                      </tr>
+                    ); })}
+                    <tr className="pn-total"><td>Total</td><td className="r">{eur(totRent.gasto)}</td><td className="r">{int(totRent.seguidoras)}</td><td className="r">{int(totRent.contactadas)}</td><td className="r">{int(totRent.responden)}</td><td className="r">{int(totRent.agendan)}</td><td className="r">{int(totRent.vienen)}</td><td className="r">{int(totRent.compran)}</td><td className="r">{eur(totRent.facturacion)}</td><td className="r">{eur(coste(totRent.gasto, totRent.agendan))}</td><td className="r">{eur(coste(totRent.gasto, totRent.compran))}</td><td><span className={`pn-pill tono-${veredicto(totRent)[1]}`}>{veredicto(totRent)[0]}</span></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="pn-sub">Veredicto: rentable si lo vendido a esas personas es al menos 3 veces el gasto en anuncios; «justo» entre 1 y 3; «no rentable» por debajo de 1. Solo cuenta Meta Ads; con el resto de gastos de captación, mira «Gastos y beneficio». Las seguidoras nuevas incluyen también las orgánicas: Meta no dice cuáles vienen del anuncio.</p>
+            </Seccion>
+            {rentCampanas.length > 0 && (
+              <Seccion titulo="Para el Ads Manager: estimación por campaña" sub="Los resultados de cada día se reparten entre las campañas según lo que gastó cada una ese día. Es una estimación (Meta no dice qué anuncio trajo a cada seguidora), pero sirve para ver qué campañas acompañan a los días que venden.">
+                <div className="pn-tablewrap">
+                  <table className="pn-table">
+                    <thead><tr><th>Campaña</th><th className="r">Gasto</th><th className="r">Seguidoras (est.)</th><th className="r">€ / seguidora</th><th className="r">Responden (est.)</th><th className="r">Llamadas (est.)</th><th className="r">Ventas (est.)</th><th className="r">Facturado (est.)</th><th>Veredicto</th></tr></thead>
+                    <tbody>
+                      {rentCampanas.map((c) => { const [v, tono] = veredicto(c); return (
+                        <tr key={c.campana}>
+                          <td className="pn-td-larga">{c.campana}</td><td className="r">{eur(c.gasto)}</td><td className="r">{int(c.seguidoras)}</td><td className="r">{eur2(coste(c.gasto, c.seguidoras))}</td>
+                          <td className="r">{c.responden.toLocaleString("es-ES", { maximumFractionDigits: 1 })}</td><td className="r">{c.agendan.toLocaleString("es-ES", { maximumFractionDigits: 1 })}</td><td className="r">{c.compran.toLocaleString("es-ES", { maximumFractionDigits: 1 })}</td><td className="r">{eur(c.facturacion)}</td>
+                          <td><span className={`pn-pill tono-${tono}`}>{v}</span></td>
+                        </tr>
+                      ); })}
+                    </tbody>
+                  </table>
+                </div>
+              </Seccion>
+            )}
             <div className="pn-kpis">
               <Kpi destacado etiqueta="Gasto en anuncios" valor={eur(anuncios.gasto)} pie={`${eur(anuncios.gasto / dias)} al día · ${int(anuncios.campanas.length)} campañas`} spark={diasAnuncios.map((d) => d.gasto)} />
               <Kpi destacado etiqueta="Coste por seguidor" valor={eur2(coste(anuncios.gasto, anuncios.seguidoresIg))} pie={anuncios.diasIg ? `${int(anuncios.seguidoresIg)} seguidores nuevos en Instagram` : "sin datos de seguidores todavía"} spark={diasAnuncios.map((d) => d.seguidores || 0)} />
