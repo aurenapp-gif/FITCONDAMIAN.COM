@@ -1,0 +1,41 @@
+<!-- ================================================================= -->
+<!-- MÉTODO RHS — Antes de tu llamada (VSL + testimonios en camino)    -->
+<!-- Cada vídeo se desbloquea al terminar el anterior y el camino se   -->
+<!-- ilumina. Lo pinta https://fitcondamian.com/fcd-camino.js           -->
+<!-- (mismo código que fitcondamian.com/antes-de-tu-llamada).          -->
+<!-- Pegar en el bloque "Código personalizado / HTML" de GoHighLevel.  -->
+<!-- ================================================================= -->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;800&family=Inter:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+
+<style>
+  html, body { background: #FFF7D2 !important; }
+  html { overflow-x: clip; }
+  #fcd-er { --fcd-sb: 0px; width: calc(100vw - var(--fcd-sb)); max-width: calc(100vw - var(--fcd-sb)); margin-left: calc(50% - 50vw + var(--fcd-sb) / 2) !important; margin-right: calc(50% - 50vw + var(--fcd-sb) / 2) !important; background: #FFF7D2; color: #343337; font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; min-height: 100vh; }
+  #fcd-er .er-logo { text-align: center; padding: 24px 20px 0; }
+  #fcd-er .er-logo p { display: inline-block; margin: 0; text-align: left; font-family: "Sora", sans-serif; font-size: 22px; line-height: 1; letter-spacing: -0.05em; color: #343337; }
+  #fcd-er .er-logo span { display: block; }
+  #fcd-er .er-logo .t { font-weight: 300; }
+  #fcd-er .er-logo .b { font-weight: 800; margin-top: 0.04em; }
+  #fcd-er .er-logo i { font-style: normal; }
+  #fcd-er .er-footer { border-top: 1px solid rgba(52,51,55,0.14); padding: 26px 20px; text-align: center; color: #6b6a6f; font-size: 12px; }
+</style>
+
+<div id="fcd-er">
+  <header class="er-logo"><p aria-label="Método RHS"><span class="t">método</span><span class="b">RHS<i>.</i></span></p></header>
+  <div data-fcd="camino" style="min-height:80vh"></div>
+  <footer class="er-footer">© <span data-year></span> Fit con Damián · fitcondamian.com</footer>
+</div>
+
+<script src="https://fitcondamian.com/fcd-camino.js"></script>
+<script>
+(function () {
+  var root = document.getElementById('fcd-er');
+  if (!root) return;
+  function fcdSb(){ root.style.setProperty('--fcd-sb', (window.innerWidth - document.documentElement.clientWidth) + 'px'); }
+  fcdSb(); window.addEventListener('resize', fcdSb);
+  root.querySelectorAll('[data-year]').forEach(function (y) { y.textContent = new Date().getFullYear(); });
+})();
+</script>
