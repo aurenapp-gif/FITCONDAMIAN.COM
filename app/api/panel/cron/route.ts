@@ -15,6 +15,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
   if (!almacenListo() || !ninjoListo()) return NextResponse.json({ error: "Falta configurar el almacén o el acceso a Ninjo" }, { status: 503 });
-  const informe = await ejecutar("cron", new URL(req.url).searchParams.get("solo") !== "rapida");
+  const q = new URL(req.url).searchParams;
+  const informe = await ejecutar("cron", q.get("solo") !== "rapida", Number(q.get("dias")) || 21);
   return NextResponse.json(informe, { status: informe.ok ? 200 : 500 });
 }

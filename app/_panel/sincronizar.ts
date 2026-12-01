@@ -394,13 +394,13 @@ export async function syncMeta(): Promise<Record<string, unknown>> {
 }
 
 // ---------- Ejecución con registro ----------
-export async function ejecutar(via: string, completo: boolean): Promise<Record<string, unknown>> {
+export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21): Promise<Record<string, unknown>> {
   const informe: Record<string, unknown> = { via, inicio: new Date().toISOString() };
   try {
     informe.rapida = await syncRapida();
     try { informe.meta = await syncMeta(); } catch (e) { informe.meta = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.ventas = await syncVentas(); } catch (e) { informe.ventas = { error: e instanceof Error ? e.message : String(e) }; }
-    if (completo) informe.embudo = await syncEmbudo();
+    if (completo) informe.embudo = await syncEmbudo(Math.min(90, Math.max(7, diasEmbudo)));
     informe.ok = true;
   } catch (e) {
     informe.ok = false;
