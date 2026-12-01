@@ -76,7 +76,14 @@ export async function GET(req: Request) {
       const y = porC.get(id);
       [o, t].forEach((z) => { z.entro++; if (r.respondio) z.respondio++; if (r.final) z.final++; if (r.datos) z.datos++; if (y?.a) z.agendo++; if (y?.v) z.vino++; if (y?.c) z.compro++; });
     });
-    return NextResponse.json({ desde, total_recorridos: Object.keys(rec).length, por_origen: out });
+    const temas: Record<string, { entro: number; video: number; agendo: number; compro: number }> = {};
+    const compradoras: unknown[] = [];
+    Object.entries(rec).filter(([, r]) => r.entrada.slice(0, 10) >= desde).forEach(([id, r]) => {
+      const rr = r as typeof r & { tema?: string; temaFuente?: string; dice?: string; dolor?: string; objetivo?: string; resumen?: string };
+      const t = rr.tema || "Sin identificar"; const x = (temas[t] ||= { entro: 0, video: 0, agendo: 0, compro: 0 }); const y = porC.get(id);
+      x.entro++; if (rr.temaFuente && rr.temaFuente !== "lo que cuenta") x.video++; if (y?.a) x.agendo++; if (y?.c) { x.compro++; compradoras.push({ origen: rr.origen, entrada: rr.entrada.slice(0, 10), tema: rr.tema, fuente: rr.temaFuente, dice: (rr.dice || "").slice(0, 200), dolor: rr.dolor, objetivo: rr.objetivo, resumen: (rr.resumen || "").slice(0, 200) }); }
+    });
+    return NextResponse.json({ desde, total_recorridos: Object.keys(rec).length, por_origen: out, temas, compradoras });
   }
   if (q._rent) {
     // Cohortes de seguidoras nuevas (bienvenida) por semana: responden → llamada → venta (aproximado, sin cruce por correo).

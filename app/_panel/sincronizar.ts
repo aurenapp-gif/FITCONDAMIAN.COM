@@ -78,7 +78,7 @@ export async function syncRapida(): Promise<Record<string, number | string>> {
 
 // ---------- Embudo por día de entrada ----------
 type Mensaje = { direction?: string; author?: string; type?: string; status?: string; sent_at?: string; content?: string; comment?: { post_url?: string | null } };
-type Conversacion = { conversation_id: string; contact_id: string; contact_username?: string | null; messages?: Mensaje[] };
+type Conversacion = { conversation_id: string; contact_id: string; contact_username?: string | null; messages?: Mensaje[]; meta?: Record<string, unknown> };
 type Origen = "bienvenida" | "saludo" | "historia" | "leadmagnet" | "comentario" | "palabra" | "mensaje";
 const ORIGENES: Origen[] = ["bienvenida", "saludo", "historia", "leadmagnet", "comentario", "palabra", "mensaje"];
 // Palabras clave de Ninjo (mensajes y comentarios). Se leen de los triggers en cada actualización completa; estas son por si falla.
@@ -146,6 +146,25 @@ async function idsContactos(filtro: { id: string; value: string }, desde: string
     if (page * 100 >= (d.totalCount || 0)) break;
   }
   return ids;
+}
+
+// ---------- Tema del contenido por el que llega cada persona ----------
+export const TEMAS: [string, RegExp][] = [
+  ["Turnos", /turno|noche|rotativ|cuadrante|horario/],
+  ["Cansancio y energía", /cansad|energia|agotad|sin fuerza/],
+  ["Inflamación y barriga", /hinchad|inflam|barriga|tripa|embarazada/],
+  ["Brazos y flacidez", /brazo|flacidez|colgante/],
+  ["Espalda", /espalda/],
+  ["Mamá / madres", /\bmama\b|madre|mi madre|hijos?\b/],
+  ["Recetas y comida", /receta|kebab|mcdonald|comida rapida|cena|recetas/],
+  ["Ropa y verse bien", /ropa|pantalon|vaquer|talla/],
+  ["Constancia y lunes", /bucle|lunes|empiezo|motivad|constan/],
+  ["Gimnasio y rutina", /gimnasio|\bgym\b|verguenza|rutina/],
+];
+const MENCIONA_CONTENIDO = /video|contenido|reel|publicaci|anuncio|publicidad|me salio|me salieron|he visto|vi un|vi tu|te vi|por lo que (has )?dicho|lo que comentas/;
+export function temaDe(texto: string): string | null {
+  const n = sinAcentos(texto);
+  return TEMAS.find(([, re]) => re.test(n))?.[0] || null;
 }
 
 // ---------- Dónde se pierde cada persona (detalle del embudo) ----------
@@ -237,7 +256,8 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
     embudo[d] = doc;
   }
   const contenido: Record<string, { post: string; fecha: string; entran: number; conversan: number; final: number; datos: number; ids: string[] }> = {};
-  type Recorrido = { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean };
+  type Recorrido = { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean;
+    dolor?: string; objetivo?: string; resumen?: string; interes?: string; dice?: string; tema?: string; temaFuente?: string };
   const recorridos: Record<string, Recorrido> = {};
   const vistos = new Set<string>();
   convs.forEach((c) => {
@@ -255,7 +275,23 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
       const resp = r.origen === "mensaje" ? t0 : String(ms.find((m) => m.direction === "INBOUND" && m.type !== "COMMENT" && String(m.sent_at) > t0)?.sent_at || "");
       const ult = String(ms[ms.length - 1]?.sent_at || "");
       const prev = recorridos[r.contacto];
-      if (!prev || t0 < prev.entrada) recorridos[r.contacto] = { u: c.contact_username || "", origen: r.origen, entrada: t0, respondio: resp || undefined, ultimo: ult, post: r.post || undefined, n: ms.length };
+      // Lo que ella cuenta al principio y el análisis de Ninjo (dolor, objetivo, resumen).
+      const suyos = ms.filter((m) => m.direction === "INBOUND" && m.type !== "COMMENT").slice(0, 4).map((m) => String(m.content || "").replace(/\s+/g, " ").trim()).filter(Boolean);
+      const dice = suyos.join(" · ").slice(0, 500);
+      const meta = c.meta || {};
+      const txt = (k: string) => (typeof meta[k] === "string" && String(meta[k]).trim() ? String(meta[k]).trim().slice(0, 400) : undefined);
+      // Tema: el reel comentado (lead magnet) o lo que ella dice del vídeo que vio.
+      let tema: string | undefined; let temaFuente: string | undefined;
+      const comentario = ms[0]?.type === "COMMENT" ? String(ms[0].content || "") : "";
+      if (r.post) { tema = temaDe(comentario) || undefined; temaFuente = "comentó en un reel"; }
+      if (!tema && suyos.length) {
+        const todo = suyos.join(" ");
+        const t = temaDe(todo);
+        if (t) { tema = t; temaFuente = MENCIONA_CONTENIDO.test(sinAcentos(todo)) ? "dice que vio un vídeo" : "lo que cuenta"; }
+      }
+      const nuevo = { u: c.contact_username || "", origen: r.origen, entrada: t0, respondio: resp || undefined, ultimo: ult, post: r.post || undefined, n: ms.length,
+        dolor: txt("pain_point"), objetivo: txt("goal_shared"), resumen: txt("summary"), interes: txt("program_interest"), dice: dice || undefined, tema, temaFuente };
+      if (!prev || t0 < prev.entrada) recorridos[r.contacto] = nuevo;
     }
     const inc = (k: string, v = 1) => { e[`${r.origen}_${k}`] = (e[`${r.origen}_${k}`] as number) + v; };
     const llega = final.has(r.contacto), da = datos.has(r.contacto);

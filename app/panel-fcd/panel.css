@@ -493,3 +493,9 @@
 .pn-rec-linea li a { color: inherit; font-weight: 600; }
 .pn-rec-ult { font-size: 12.5px !important; }
 @media (max-width: 760px) { .pn-rec-embudo { grid-template-columns: repeat(4, minmax(0, 1fr)); } .pn-rec-filtros input { min-width: 0; width: 100%; } }
+
+.pn-rec-tema { display: block; margin-top: 3px; font-size: 12.5px; color: #4a4650; }
+.pn-rec-linea li.is-info::before { background: #8f57a8; }
+.pn-rec-linea li.is-info { color: var(--pn-ink); }
+.pn-rec-cita { display: block; margin: 4px 0; padding: 8px 12px; background: #fff; border: 1px solid var(--pn-line); border-radius: 12px; quotes: "«" "»"; color: #3a3840; }
+.pn-rec-ninjo { display: block; font-size: 12.5px; color: var(--pn-muted); margin-top: 2px; }

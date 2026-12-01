@@ -41,8 +41,18 @@ export type Datos = {
   ventasExcluidas: Record<string, { fecha: string; motivo?: string }>;
   comisiones: Record<string, number>;
   tareasHechas: Record<string, string>;
-  recorridos: Record<string, { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean }>;
+  recorridos: Record<string, { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean;
+    dolor?: string; objetivo?: string; resumen?: string; interes?: string; dice?: string; tema?: string; temaFuente?: string }>;
+  creativos: { anuncios?: Record<string, { titulo?: string; texto?: string }> };
 };
+// Temas de contenido (los mismos que usa el servidor para clasificar lo que dice cada persona).
+const TEMAS_CONTENIDO: [string, RegExp][] = [
+  ["Turnos", /turno|noche|rotativ|cuadrante|horario/], ["Cansancio y energía", /cansad|energia|agotad|sin fuerza/],
+  ["Inflamación y barriga", /hinchad|inflam|barriga|tripa|embarazada/], ["Brazos y flacidez", /brazo|flacidez|colgante/], ["Espalda", /espalda/],
+  ["Mamá / madres", /\bmama\b|madre|mi madre|hijos?\b/], ["Recetas y comida", /receta|kebab|mcdonald|comida rapida|cena|recetas/],
+  ["Ropa y verse bien", /ropa|pantalon|vaquer|talla/], ["Constancia y lunes", /bucle|lunes|empiezo|motivad|constan/], ["Gimnasio y rutina", /gimnasio|\bgym\b|verguenza|rutina/],
+];
+const temaDeTexto = (t: string) => { const n = String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); return TEMAS_CONTENIDO.find(([, re]) => re.test(n))?.[0] || null; };
 // Métodos de cobro manual y comisión por defecto (%) cuando no se apunta lo que llega neto.
 const METODOS_COBRO: [string, number][] = [["Transferencia", 0], ["Bizum", 0], ["Efectivo", 0], ["Sequra", 20.97], ["PayPal", 3.4], ["Tarjeta (TPV)", 1.5], ["Otro", 0]];
 type Gasto = { id: string; concepto: string; categoria: string; importe: number; tipo: "mensual" | "puntual"; fecha?: string; desde?: string; hasta?: string; captacion: boolean; nota?: string };
@@ -1040,6 +1050,28 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     const etapa = venta ? 6 : l?.asistio === "si" ? 5 : ag && ag.estado !== "CANCELLED" ? 4 : r.datos ? 3 : r.final ? 2 : r.respondio ? 1 : 0;
     return { id, ...r, ag, l, cancelada: Boolean(ag && ag.estado === "CANCELLED"), venta, importe: venta ? l?.importe || 0 : 0, fechaCompra: cobro?.fecha || (venta ? ag?.fecha : undefined), etapa, nombre: ag?.nombre || "" };
   }).sort((a, b) => (a.entrada < b.entrada ? 1 : -1));
+  const captionPorPost = new Map(datos.publicaciones.map((p) => [p.codigo, p.texto]));
+  const temaRec = (r: (typeof recorridosLista)[number]) => r.tema || (r.post ? temaDeTexto(captionPorPost.get(r.post) || "") : null) || "Sin identificar";
+  // Gasto en anuncios por tema (según el nombre de la campaña, del anuncio y su texto) en el periodo.
+  const temaAnuncio = (f: { anuncio_id: string; campana: string; anuncio: string }) => temaDeTexto(`${f.campana} ${f.anuncio} ${datos.creativos?.anuncios?.[f.anuncio_id]?.texto || ""}`) || "Sin identificar";
+  const gastoPorTema = new Map<string, number>(); const anunciosPorTema = new Map<string, Set<string>>();
+  (datos.anuncios?.filas || []).filter((f) => f.fecha >= desde && f.fecha <= hoy).forEach((f) => { const t = temaAnuncio(f); gastoPorTema.set(t, (gastoPorTema.get(t) || 0) + f.gasto); if (f.gasto > 0) { const st = anunciosPorTema.get(t) || new Set<string>(); st.add(f.campana); anunciosPorTema.set(t, st); } });
+  const porTema = Array.from(recorridosLista.reduce((m, r) => {
+    const t = temaRec(r); const x = m.get(t) || { tema: t, entraron: 0, respondieron: 0, agendaron: 0, vinieron: 0, compraron: 0, facturado: 0, dicenVideo: 0 };
+    x.entraron++; if (r.respondio) x.respondieron++; if (r.ag && !r.cancelada) x.agendaron++; if (r.l?.asistio === "si") x.vinieron++; if (r.venta) { x.compraron++; x.facturado += r.importe; }
+    if (r.temaFuente === "dice que vio un vídeo" || r.temaFuente === "comentó en un reel") x.dicenVideo++;
+    m.set(t, x); return m;
+  }, new Map<string, { tema: string; entraron: number; respondieron: number; agendaron: number; vinieron: number; compraron: number; facturado: number; dicenVideo: number }>()).values())
+    .map((x) => ({ ...x, gasto: gastoPorTema.get(x.tema) || 0, campanas: Array.from(anunciosPorTema.get(x.tema) || []) }))
+    .sort((a, b) => (a.tema === "Sin identificar" ? 1 : b.tema === "Sin identificar" ? -1 : b.facturado - a.facturado || b.agendaron - a.agendaron || b.entraron - a.entraron));
+  const consejoTema = (x: (typeof porTema)[number]): [string, Tono] => {
+    if (x.tema === "Sin identificar") return ["—", "neutro"];
+    if (x.compraron && (!x.gasto || x.facturado / x.gasto >= 3)) return ["Potenciar: sube presupuesto o haz más contenido así", "ok"];
+    if (x.compraron) return ["Mantener y vigilar", "warn"];
+    if (x.agendaron) return ["Trae llamadas: dale tiempo", "warn"];
+    if (x.gasto > 100 && x.entraron > 20) return ["Revisar: gasta y no trae llamadas", "bad"];
+    return ["Pocos datos aún", "neutro"];
+  };
   const recFiltrados = recorridosLista.filter((r) => r.etapa >= recFiltro && (recOrigen === "todas" || r.origen === recOrigen) && (!recBusca || `${r.u} ${r.nombre}`.toLowerCase().includes(recBusca.toLowerCase())));
   const recCuenta = ETAPAS.map((_, i) => recorridosLista.filter((r) => (recOrigen === "todas" || r.origen === recOrigen) && r.etapa >= i).length);
   const mediana = (xs: number[]) => { const v = xs.filter((x) => Number.isFinite(x) && x >= 0).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
@@ -1327,6 +1359,25 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
               <Kpi etiqueta="De agendar a la llamada" valor={durTxt(recTiempos.llamada)} pie="entre la reserva y la llamada" />
               <Kpi etiqueta="De entrar a comprar" valor={durTxt(recTiempos.compra)} pie="ciclo completo de las que compran" />
             </div>
+            <h3 className="pn-h3">Qué contenido trae clientas que compran</h3>
+            <p className="pn-sub">El tema sale del reel que comentaron o de lo que ellas dicen en sus primeros mensajes («vi tu vídeo de los turnos…»). El gasto es el de los anuncios del mismo tema en el periodo (según el nombre y el texto del anuncio).</p>
+            <div className="pn-tablewrap">
+              <table className="pn-table">
+                <thead><tr><th>Contenido</th><th className="r">Entraron</th><th className="r">Dicen el vídeo</th><th className="r">Responden</th><th className="r">Llamada</th><th className="r">Vienen</th><th className="r">Compran</th><th className="r">Facturado</th><th className="r">Gasto anuncios</th><th className="r">Retorno</th><th>Qué hacer</th></tr></thead>
+                <tbody>
+                  {porTema.map((x) => { const [c, tono] = consejoTema(x); return (
+                    <tr key={x.tema}>
+                      <td className="pn-td-larga"><b>{x.tema}</b>{x.campanas.length > 0 && <small>{x.campanas.slice(0, 3).join(" · ")}</small>}</td>
+                      <td className="r">{int(x.entraron)}</td><td className="r">{int(x.dicenVideo)}</td><td className="r">{int(x.respondieron)}</td><td className="r">{int(x.agendaron)}</td><td className="r">{int(x.vinieron)}</td>
+                      <td className="r"><b>{int(x.compraron)}</b></td><td className="r">{eur(x.facturado)}</td><td className="r">{x.gasto ? eur(x.gasto) : "—"}</td>
+                      <td className="r">{x.gasto ? `${(x.facturado / x.gasto).toLocaleString("es-ES", { maximumFractionDigits: 1 })}x` : "—"}</td>
+                      <td><span className={`pn-pill tono-${tono}`}>{c}</span></td>
+                    </tr>
+                  ); })}
+                  {!porTema.length && <tr><td colSpan={11} className="pn-vacio">Sin datos todavía.</td></tr>}
+                </tbody>
+              </table>
+            </div>
             <div className="pn-rec-filtros">
               <input type="search" placeholder="Buscar por usuario o nombre" value={recBusca} onChange={(ev) => setRecBusca(ev.target.value)} aria-label="Buscar persona" />
               <select value={recOrigen} onChange={(ev) => setRecOrigen(ev.target.value as "todas" | Origen)} aria-label="Por dónde entró">
@@ -1337,7 +1388,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             </div>
             <div className="pn-tablewrap">
               <table className="pn-table pn-rec-tabla">
-                <thead><tr><th>Persona</th><th>Entró por</th>{ETAPAS.map((n) => <th key={n} className="c">{n}</th>)}<th className="r">Importe</th></tr></thead>
+                <thead><tr><th>Persona</th><th>Entró por</th><th>Contenido</th>{ETAPAS.map((n) => <th key={n} className="c">{n}</th>)}<th className="r">Importe</th></tr></thead>
                 <tbody>
                   {recFiltrados.slice(0, recMas).map((r) => {
                     const fechas = [r.entrada, r.respondio || "", r.final ? "✓" : "", r.datos ? "✓" : "", r.ag && !r.cancelada ? r.ag.reservada : "", r.l?.asistio === "si" ? r.ag?.fecha || "✓" : r.l?.asistio === "no" ? "no" : "", r.venta ? r.fechaCompra || "✓" : r.l?.vendido === "no" ? "no" : ""];
@@ -1346,13 +1397,23 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                         <tr className={`pn-rec-fila${recAbierto === r.id ? " is-open" : ""}`} onClick={() => setRecAbierto(recAbierto === r.id ? "" : r.id)}>
                           <td>{r.u ? <b>@{r.u}</b> : <span className="pn-sub">sin usuario</span>}{r.nombre && <small className="pn-rec-nombre">{r.nombre}</small>}</td>
                           <td><span className="pn-rec-origen" style={{ background: COLOR_ORIGEN[r.origen as Origen] || "#999" }} />{ORIGEN_NOMBRE[r.origen] || r.origen}</td>
+                          <td>{temaRec(r) !== "Sin identificar" ? <span className="pn-pill tono-neutro" title={r.temaFuente || ""}>{temaRec(r)}</span> : <span className="pn-rec-no">·</span>}</td>
                           {fechas.map((f, i) => <td key={i} className="c">{!f ? <span className="pn-rec-no">·</span> : f === "no" ? <span className="pn-rec-x">✕</span> : f === "✓" ? <span className="pn-rec-si">✓</span> : <span className="pn-rec-si" title={fechaHora(f)}>{dia(f)}</span>}</td>)}
                           <td className="r">{r.venta ? <b>{eur(r.importe)}</b> : "—"}</td>
                         </tr>
                         {recAbierto === r.id && (
-                          <tr className="pn-rec-det"><td colSpan={ETAPAS.length + 3}>
+                          <tr className="pn-rec-det"><td colSpan={ETAPAS.length + 4}>
                             <ol className="pn-rec-linea">
-                              <li className="is-si"><b>Entró</b> por {ORIGEN_NOMBRE[r.origen] || r.origen} · {fechaHora(r.entrada)}{r.post && <> · <a href={`https://www.instagram.com/p/${r.post}/`} target="_blank" rel="noopener noreferrer">ver publicación</a></>}</li>
+                              <li className="is-si"><b>Entró</b> por {ORIGEN_NOMBRE[r.origen] || r.origen} · {fechaHora(r.entrada)}{r.post && <> · <a href={`https://www.instagram.com/p/${r.post}/`} target="_blank" rel="noopener noreferrer">ver la publicación</a></>}
+                                {temaRec(r) !== "Sin identificar" && <span className="pn-rec-tema">Contenido que la trajo: <b>{temaRec(r)}</b>{r.temaFuente ? ` (${r.temaFuente})` : ""}{(anunciosPorTema.get(temaRec(r))?.size || 0) > 0 && <> · anuncios activos de este tema: {Array.from(anunciosPorTema.get(temaRec(r)) || []).slice(0, 3).join(", ")}</>}</span>}
+                              </li>
+                              {(r.dice || r.dolor || r.objetivo || r.resumen) && (
+                                <li className="is-info"><b>Lo que nos contó</b>
+                                  {r.dice && <q className="pn-rec-cita">{r.dice}</q>}
+                                  {(r.dolor || r.objetivo) && <span className="pn-rec-ninjo">{r.dolor && <>Problema: {r.dolor}. </>}{r.objetivo && <>Objetivo: {r.objetivo}.</>}</span>}
+                                  {r.resumen && <span className="pn-rec-ninjo">Resumen de Ninjo: {r.resumen}</span>}
+                                </li>
+                              )}
                               <li className={r.respondio ? "is-si" : ""}><b>{r.respondio ? "Respondió" : "No ha respondido"}</b>{r.respondio && <> · {fechaHora(r.respondio)} ({durTxt(horasEntre(r.entrada, r.respondio))} después)</>}</li>
                               <li className={r.final ? "is-si" : ""}><b>{r.final ? "Llegó al final de la conversación" : "No llegó al final"}</b>{r.datos && " · dio sus datos"}</li>
                               {r.ag ? <li className={r.cancelada ? "is-no" : "is-si"}><b>{r.cancelada ? "Agendó y canceló" : "Agendó llamada"}</b> · reservó el {fechaHora(r.ag.reservada)} para el {fechaHora(r.ag.fecha)}{r.ag.setter === "sí" ? " · la agendó el setter" : ""}</li> : <li><b>No ha agendado</b></li>}
@@ -1365,7 +1426,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                       </Fragment>
                     );
                   })}
-                  {!recFiltrados.length && <tr><td colSpan={ETAPAS.length + 3} className="pn-vacio">{Object.keys(datos.recorridos || {}).length ? "Nadie con estos filtros." : "Los recorridos se empiezan a guardar en la próxima actualización completa (cada hora)."}</td></tr>}
+                  {!recFiltrados.length && <tr><td colSpan={ETAPAS.length + 4} className="pn-vacio">{Object.keys(datos.recorridos || {}).length ? "Nadie con estos filtros." : "Los recorridos se empiezan a guardar en la próxima actualización completa (cada hora)."}</td></tr>}
                 </tbody>
               </table>
             </div>
