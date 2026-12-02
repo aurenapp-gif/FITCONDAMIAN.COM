@@ -760,6 +760,15 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     setActualizando("");
   }
 
+  const [consul, setConsul] = useState<{ activo: boolean; creado?: string | null; clave?: string }>({ activo: false });
+  useEffect(() => { fetch("/api/panel/consultoria").then((r) => r.json()).then((j) => setConsul({ activo: Boolean(j.activo), creado: j.creado })).catch(() => null); }, []);
+  async function accesoConsul(accion: "generar" | "desactivar") {
+    const r = await fetch("/api/panel/consultoria", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) setConsul({ activo: Boolean(j.activo), creado: new Date().toISOString(), clave: j.clave });
+    else setError(j.error || "No se pudo cambiar el acceso de la consultoría.");
+  }
+
   async function salir() {
     await fetch("/api/panel/logout", { method: "POST" });
     window.location.href = "/panel-fcd/entrar";
@@ -2090,6 +2099,17 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                     <b>{int(o.conversaciones)}</b><small>{int(o.agendas)} a la agenda</small>
                   </div>
                 )) : <p className="pn-vacio">Sin datos todavía.</p>}
+              </div>
+            </Seccion>
+            <Seccion titulo="Panel para la consultoría" sub="Una página aparte, con su propia contraseña, con el embudo, las respuestas, las agendas, la asistencia, el cierre y los motivos. No incluye importes, facturación, gastos, anuncios, nombres ni usuarios: esos datos no se envían a esa página.">
+              <div className="pn-consul-acc">
+                <p>Enlace: <b>https://fitcondamian.com/consultoria</b> <button type="button" className="pn-link" onClick={() => navigator.clipboard?.writeText("https://fitcondamian.com/consultoria")}>Copiar</button></p>
+                <p className="pn-sub">{consul.activo ? `Acceso activo${consul.creado ? ` desde el ${dia(consul.creado)}` : ""}.` : "Acceso desactivado."}</p>
+                {consul.clave && <p className="pn-consul-clave">Contraseña nueva: <code>{consul.clave}</code> <button type="button" className="pn-link" onClick={() => navigator.clipboard?.writeText(consul.clave || "")}>Copiar</button><br /><span className="pn-sub">Cópiala ahora: no se vuelve a mostrar. Al cambiarla se cierran las sesiones abiertas de la consultoría.</span></p>}
+                <div className="pn-consul-btns">
+                  <button type="button" className="pn-btn" onClick={() => accesoConsul("generar")}>{consul.activo ? "Cambiar contraseña" : "Activar y crear contraseña"}</button>
+                  {consul.activo && <button type="button" className="pn-link" onClick={() => { if (confirm("¿Desactivar el acceso de la consultoría? Dejará de poder entrar.")) accesoConsul("desactivar"); }}>Desactivar acceso</button>}
+                </div>
               </div>
             </Seccion>
             <Seccion titulo="Conexiones">

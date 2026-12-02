@@ -508,3 +508,16 @@
 .pn-nota { display: block; margin-top: 4px; font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--pn-line); border-radius: 10px; width: 100%; max-width: 260px; }
 .pn-motivos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
 .pn-motivos-col h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--pn-muted); margin: 6px 0 10px; }
+
+/* Panel de la consultoría */
+.pn-consul { max-width: 1200px; margin: 0 auto; }
+.pn-consul-embudo { display: flex; flex-direction: column; gap: 10px; }
+.pn-consul-paso { display: grid; grid-template-columns: 170px minmax(0, 1fr) 70px 140px; gap: 12px; align-items: center; font-size: 14px; }
+.pn-consul-paso b { text-align: right; font-variant-numeric: tabular-nums; }
+.pn-consul-paso .pn-fb-barra { height: 14px; margin: 0; }
+.pn-consul-paso .pn-fb-barra div { background: linear-gradient(90deg, #f37d72, #e8564d); }
+@media (max-width: 760px) { .pn-consul-paso { grid-template-columns: 1fr auto; } .pn-consul-paso .pn-fb-barra { grid-column: 1 / -1; grid-row: 2; } .pn-consul-paso small { grid-column: 1 / -1; } }
+
+.pn-consul-acc p { margin: 0 0 8px; }
+.pn-consul-clave code { font-size: 16px; background: #fdecea; color: #b8452a; padding: 3px 8px; border-radius: 8px; letter-spacing: .04em; }
+.pn-consul-btns { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
