@@ -6,7 +6,7 @@ import { almacenListo, guardar, leer } from "../../../_panel/store";
 
 export const dynamic = "force-dynamic";
 
-type Resultado = { asistio: "" | "si" | "no"; vendido: "" | "si" | "no"; importe: number | null; actualizado: string };
+type Resultado = { asistio: "" | "si" | "no"; vendido: "" | "si" | "no"; importe: number | null; motivo?: string; nota?: string; actualizado: string };
 
 export async function POST(req: Request) {
   if (!almacenListo()) return NextResponse.json({ error: "Falta conectar el almacenamiento." }, { status: 503 });
@@ -23,6 +23,9 @@ export async function POST(req: Request) {
     asistio: sn(b.asistio),
     vendido: sn(b.vendido),
     importe: typeof b.importe === "number" && Number.isFinite(b.importe) && b.importe >= 0 ? Math.round(b.importe) : null,
+    // Por qué compró, por qué no compró o por qué no vino.
+    motivo: typeof b.motivo === "string" && b.motivo.trim() ? b.motivo.trim().slice(0, 80) : undefined,
+    nota: typeof b.nota === "string" && b.nota.trim() ? b.nota.trim().slice(0, 500) : undefined,
     actualizado: new Date().toISOString(),
   };
   if (r.asistio !== "si") { r.vendido = ""; r.importe = null; }

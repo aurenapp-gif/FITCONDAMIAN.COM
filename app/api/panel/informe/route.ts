@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   const [embudo, agendas, resultados, ventas, manuales, anuncios, creativos, instagram, publicaciones, contenido, origenes, competencia, competidores, estudios, perfil, control] = await Promise.all([
     leer<Record<string, Fila>>("embudo", {}),
     leer<Record<string, string>[]>("agendas", []),
-    leer<Record<string, { asistio?: string; vendido?: string; importe?: number | null }>>("resultados", {}),
+    leer<Record<string, { asistio?: string; vendido?: string; importe?: number | null; motivo?: string; nota?: string }>>("resultados", {}),
     leer<Record<string, unknown>[]>("ventas", []),
     leer<Record<string, unknown>[]>("ventas_manuales", []),
     leer<{ filas?: { fecha: string; campana: string; conjunto: string; anuncio: string; anuncio_id: string; gasto: number; impresiones: number; alcance: number; clics: number }[] }>("anuncios", {}),
@@ -70,7 +70,7 @@ export async function GET(req: Request) {
     const pasada = t < Date.now();
     const asistio = r.asistio || (venta ? "si" : a.estado === "SHOWED" ? "si" : a.estado === "NO_SHOW" ? "no" : "");
     const vendido = r.vendido || (venta ? "si" : "");
-    return { contacto: a.contacto, fecha: a.fecha, reservada: a.reservada, estado: a.estado, origen: a.origen, setter: a.setter, pasada, asistio, vendido, importe: r.importe ?? (venta ? venta.importe : null) };
+    return { contacto: a.contacto, fecha: a.fecha, reservada: a.reservada, estado: a.estado, origen: a.origen, setter: a.setter, pasada, asistio, vendido, importe: r.importe ?? (venta ? venta.importe : null), motivo: r.motivo, nota: r.nota };
   });
   const resumenLlamadas = (desde: string) => {
     const l = llamadas.filter((x) => String(x.fecha).slice(0, 10) >= desde && x.estado !== "CANCELLED");

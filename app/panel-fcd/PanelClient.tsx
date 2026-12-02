@@ -10,7 +10,12 @@ type DiaEmbudo = { fecha: string; ids?: Partial<Record<Origen, string[]>>; pd?: 
 type Agenda = { id: string; contacto: string; fecha: string; reservada: string; estado: string; nombre: string; instagram: string; telefono: string; setter: string; email?: string };
 type Venta = { id: string; fuente: "hotmart" | "stripe" | "manual"; fecha: string; estado: string; importe: number; neto?: number; comision?: number; moneda: string; producto: string; email: string; nombre: string; metodo?: string; agendaId?: string; nota?: string };
 const COBRADAS = new Set(["APPROVED", "COMPLETE", "PAID"]);
-type Resultado = { asistio: "" | "si" | "no"; vendido: "" | "si" | "no"; importe: number | null };
+type Resultado = { asistio: "" | "si" | "no"; vendido: "" | "si" | "no"; importe: number | null; motivo?: string; nota?: string };
+// Motivos de cada resultado de llamada. Los que empiezan por «No cualifica» cuentan como llamadas que no debieron agendarse.
+const MOTIVOS_NO = ["No cualifica: no puede pagarlo", "No cualifica: no tiene el problema / no es su perfil", "No cualifica: no tiene tiempo ni compromiso", "Tiene que pensarlo", "Tiene que consultarlo (pareja, familia)", "Precio: no le encaja el pago", "No es buen momento", "Desconfianza / ya probó otras cosas", "Se va con otra opción", "Otro"];
+const MOTIVOS_SI = ["Encaja con sus turnos / su horario", "Confianza en el método o en los casos", "Urgencia (salud, evento, momento vital)", "Facilidades de pago / financiación", "Le cuadró el precio", "Recomendación de otra clienta", "Otro"];
+const MOTIVOS_NOVINO = ["Se olvidó", "Avisó y reagendó", "No contesta", "Ya no le interesa", "Otro"];
+const motivosPara = (l: { asistio: string; vendido: string }) => (l.vendido === "si" ? MOTIVOS_SI : l.vendido === "no" ? MOTIVOS_NO : l.asistio === "no" ? MOTIVOS_NOVINO : null);
 type Publicacion = { id?: string; codigo: string; fecha: string; tipo: string; texto: string; enlace: string; likes: number; comentarios: number };
 type FilaContenido = { post: string; fecha: string; entran: number; conversan: number; final: number; datos: number; ids?: string[] };
 type FilaOrigen = { origen: string; conversaciones: number; agendas: number };
@@ -689,6 +694,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   async function marcar(id: string, cambios: Partial<Resultado>) {
     const prev = resultados[id] || { asistio: "", vendido: "", importe: null };
     const nuevo: Resultado = { ...prev, ...cambios };
+    if ((cambios.asistio !== undefined && cambios.asistio !== prev.asistio) || (cambios.vendido !== undefined && cambios.vendido !== prev.vendido)) { if (!("motivo" in cambios)) nuevo.motivo = undefined; }
     if (nuevo.asistio !== "si") { nuevo.vendido = ""; nuevo.importe = null; }
     if (nuevo.vendido !== "si") nuevo.importe = null;
     setResultados((r) => ({ ...r, [id]: nuevo }));
@@ -1085,6 +1091,27 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   const durTxt = (h: number | null) => (h == null || !Number.isFinite(h) ? "—" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} días`);
   const ORIGEN_NOMBRE = Object.fromEntries(ORIGENES) as Record<string, string>;
 
+  // ----- Motivos: por qué compran, por qué no y qué llamadas no cualificaban -----
+  const llamadasConResultado = llamadas.filter((l) => l.pasada && (l.vendido === "si" || l.vendido === "no" || l.asistio === "no"));
+  const conteoMotivos = (lista: typeof llamadasConResultado) => {
+    const m = new Map<string, number>(); lista.forEach((l) => { const k = resultados[l.id]?.motivo || "Sin motivo"; m.set(k, (m.get(k) || 0) + 1); });
+    return Array.from(m.entries()).sort((a, b) => (a[0] === "Sin motivo" ? 1 : b[0] === "Sin motivo" ? -1 : b[1] - a[1]));
+  };
+  const motNoCompra = conteoMotivos(llamadasConResultado.filter((l) => l.vendido === "no"));
+  const motCompra = conteoMotivos(llamadasConResultado.filter((l) => l.vendido === "si"));
+  const motNoVino = conteoMotivos(llamadasConResultado.filter((l) => l.asistio === "no"));
+  const noCualifican = llamadasConResultado.filter((l) => String(resultados[l.id]?.motivo || "").startsWith("No cualifica"));
+  const vinieronMarcadas = llamadasConResultado.filter((l) => l.vendido === "si" || l.vendido === "no");
+  const recDe = (contacto: string) => datos.recorridos?.[contacto];
+  const origenDe = (contacto: string) => { const r = recDe(contacto); return r ? (Object.fromEntries(ORIGENES) as Record<string, string>)[r.origen] || r.origen : "Sin conversación en Ninjo"; };
+  const cualificaPor = (clave: (l: (typeof vinieronMarcadas)[number]) => string) => Array.from(vinieronMarcadas.reduce((m, l) => {
+    const k = clave(l); const x = m.get(k) || { k, llamadas: 0, noCualifica: 0, compran: 0 };
+    x.llamadas++; if (String(resultados[l.id]?.motivo || "").startsWith("No cualifica")) x.noCualifica++; if (l.vendido === "si") x.compran++;
+    m.set(k, x); return m;
+  }, new Map<string, { k: string; llamadas: number; noCualifica: number; compran: number }>()).values()).sort((a, b) => b.llamadas - a.llamadas);
+  const cualPorOrigen = cualificaPor((l) => origenDe(l.contacto));
+  const cualPorSetter = cualificaPor((l) => (l.setter === "sí" ? "La agendó el setter" : "Reservó por su cuenta"));
+
   const bloqueEmbudo = (
     <div className="pn-embudo">
       {[{ nombre: "Entran", n: e.entran }, ...pasos.map((p) => ({ nombre: p.nombre, n: p.a }))].map((s, k) => {
@@ -1472,6 +1499,12 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                               <span>¿Vino?</span><SiNo valor={l.asistio} etiqueta={`¿Vino ${l.nombre}?`} onCambio={(v) => marcar(l.id, { asistio: v })} />
                               <span>¿Compró?</span><SiNo valor={l.vendido} etiqueta={`¿Compró ${l.nombre}?`} desactivado={l.asistio !== "si"} onCambio={(v) => marcar(l.id, { asistio: "si", vendido: v })} />
                               {l.vendido === "si" && l.importe ? <span className="pn-cita-imp">{eur(l.importe)}{l.auto ? " · auto" : ""}</span> : null}
+                              {motivosPara(l) && (
+                                <select className={`pn-motivo pn-motivo-cita${resultados[l.id]?.motivo ? "" : " is-vacio"}`} value={resultados[l.id]?.motivo || ""} aria-label="Motivo" onChange={(ev) => marcar(l.id, { motivo: ev.target.value || undefined })}>
+                                  <option value="">{l.vendido === "si" ? "¿Por qué compró?" : l.vendido === "no" ? "¿Por qué no compró?" : "¿Por qué no vino?"}</option>
+                                  {motivosPara(l)!.map((m) => <option key={m}>{m}</option>)}
+                                </select>
+                              )}
                             </div>
                           )}
                         </article>
@@ -1924,11 +1957,52 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                 />
               </Seccion>
             </div>
+            <Seccion titulo="Por qué compran y por qué no" sub={`Llamadas ${nombrePeriodo} con resultado marcado. El motivo se elige en la tabla «Marca cada llamada» (debajo) o en la Agenda.`}>
+              <div className="pn-kpis pn-kpis-4">
+                <Kpi destacado etiqueta="No cualificaban" valor={pct(ratio(noCualifican.length, vinieronMarcadas.length))} tono={!vinieronMarcadas.length ? "neutro" : noCualifican.length / vinieronMarcadas.length > 0.25 ? "bad" : noCualifican.length / vinieronMarcadas.length > 0.1 ? "warn" : "ok"} pie={`${int(noCualifican.length)} de ${int(vinieronMarcadas.length)} llamadas que se hicieron`} />
+                <Kpi etiqueta="Sin motivo marcado" valor={int(llamadasConResultado.filter((l) => !resultados[l.id]?.motivo).length)} pie="márcalo para que el análisis sea fiable" tono={llamadasConResultado.some((l) => !resultados[l.id]?.motivo) ? "warn" : "ok"} />
+              </div>
+              <div className="pn-motivos">
+                {([["Por qué no compraron", motNoCompra, "bad"], ["Por qué compraron", motCompra, "ok"], ["Por qué no vinieron", motNoVino, "warn"]] as const).map(([t, lista, tono]) => (
+                  <div key={t} className="pn-motivos-col">
+                    <h4>{t}</h4>
+                    {lista.length ? lista.map(([k, v]) => (
+                      <FilaBarra key={k} etiqueta={k} valor={v} max={Math.max(1, ...lista.map((x) => x[1]))} tono={k === "Sin motivo" ? "neutro" : k.startsWith("No cualifica") ? "bad" : tono} derecha={int(v)} />
+                    )) : <p className="pn-vacio">Nada todavía.</p>}
+                  </div>
+                ))}
+              </div>
+              {vinieronMarcadas.length > 0 && (
+                <>
+                  <h3 className="pn-h3">De dónde vienen las llamadas que no cualifican</h3>
+                  <div className="pn-motivos">
+                    {([["Por cómo entraron", cualPorOrigen], ["Por quién la agendó", cualPorSetter]] as const).map(([t, lista]) => (
+                      <div key={t} className="pn-motivos-col">
+                        <h4>{t}</h4>
+                        {lista.map((x) => <FilaBarra key={x.k} etiqueta={x.k} valor={x.noCualifica} max={Math.max(1, ...lista.map((y) => y.llamadas))} tono={x.noCualifica / x.llamadas > 0.25 ? "bad" : "neutro"} derecha={`${int(x.noCualifica)} de ${int(x.llamadas)} no cualifican`} sub={`${int(x.compran)} compraron`} />)}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+              {noCualifican.length > 0 && (
+                <details className="pn-ayuda">
+                  <summary>Llamadas que no cualificaban ({noCualifican.length})</summary>
+                  <ul className="pn-fun-lista">
+                    {noCualifican.map((l) => { const r = recDe(l.contacto); return (
+                      <li key={l.id}><b>{l.nombre || "Sin nombre"}</b> {l.instagram && igLink(l.instagram)} <span className="pn-sub">· {fechaHora(l.fecha)} · {origenDe(l.contacto)}{r?.tema ? ` · ${r.tema}` : ""} · {l.setter === "sí" ? "la agendó el setter" : "reservó por su cuenta"}</span>
+                        <q>{resultados[l.id]?.motivo}{resultados[l.id]?.nota ? ` — ${resultados[l.id]?.nota}` : ""}</q></li>
+                    ); })}
+                  </ul>
+                  <p className="pn-sub">Si se repite el motivo (por ejemplo «no puede pagarlo»), el setter debería filtrarlo antes de dar la llamada: añadir esa pregunta de cualificación en la conversación.</p>
+                </details>
+              )}
+            </Seccion>
             <Seccion titulo="Marca cada llamada" sub={hayVentasAuto ? "Las compras de Hotmart/Stripe con el mismo correo se marcan solas (etiqueta auto). Lo que marques aquí manda." : "Si en GoHighLevel la marcaste como presentada o no, ya aparece marcada; lo que marques aquí manda."} accion={pendientes > 0 ? <span className="pn-badge pn-badge-g">{pendientes} pendientes</span> : undefined}>
               {error && <p className="pn-err" role="alert">{error}</p>}
               <div className="pn-tablewrap">
                 <table className="pn-table">
-                  <thead><tr><th>Fecha</th><th>Nombre</th><th>Instagram</th><th>¿Vino?</th><th>¿Compró?</th><th>Importe (€)</th></tr></thead>
+                  <thead><tr><th>Fecha</th><th>Nombre</th><th>Instagram</th><th>¿Vino?</th><th>¿Compró?</th><th>Importe (€)</th><th>Motivo</th></tr></thead>
                   <tbody>
                     {pasadas.length ? pasadas.map((l) => (
                       <tr key={l.id} className={!l.asistio || (l.asistio === "si" && !l.vendido) ? "is-pend" : ""}>
@@ -1940,8 +2014,20 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                             key={`${l.id}-${l.importe ?? ""}`} defaultValue={l.importe ?? ""} disabled={l.vendido !== "si"}
                             onBlur={(ev) => { const v = ev.target.value === "" ? null : Math.max(0, Number(ev.target.value)); if (v !== l.importe) marcar(l.id, { asistio: "si", vendido: "si", importe: Number.isFinite(v as number) ? v : null }); }} />
                         </td>
+                        <td className="pn-motivo-celda">
+                          {motivosPara(l) ? (
+                            <>
+                              <select className={`pn-motivo${resultados[l.id]?.motivo ? "" : " is-vacio"}`} value={resultados[l.id]?.motivo || ""} aria-label={`Motivo de ${l.nombre}`} onChange={(ev) => marcar(l.id, { motivo: ev.target.value || undefined })}>
+                                <option value="">{l.vendido === "si" ? "¿Por qué compró?" : l.vendido === "no" ? "¿Por qué no compró?" : "¿Por qué no vino?"}</option>
+                                {motivosPara(l)!.map((m) => <option key={m}>{m}</option>)}
+                              </select>
+                              <input className="pn-nota" type="text" placeholder="Nota (opcional)" aria-label={`Nota de ${l.nombre}`} key={`${l.id}-${resultados[l.id]?.nota || ""}`} defaultValue={resultados[l.id]?.nota || ""}
+                                onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== (resultados[l.id]?.nota || "")) marcar(l.id, { nota: v || undefined }); }} />
+                            </>
+                          ) : <span className="pn-sub">marca antes si vino y si compró</span>}
+                        </td>
                       </tr>
-                    )) : <tr><td colSpan={6} className="pn-vacio">No hay llamadas pasadas en este periodo.</td></tr>}
+                    )) : <tr><td colSpan={7} className="pn-vacio">No hay llamadas pasadas en este periodo.</td></tr>}
                   </tbody>
                 </table>
               </div>

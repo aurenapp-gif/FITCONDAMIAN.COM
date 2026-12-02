@@ -499,3 +499,12 @@
 .pn-rec-linea li.is-info { color: var(--pn-ink); }
 .pn-rec-cita { display: block; margin: 4px 0; padding: 8px 12px; background: #fff; border: 1px solid var(--pn-line); border-radius: 12px; quotes: "«" "»"; color: #3a3840; }
 .pn-rec-ninjo { display: block; font-size: 12.5px; color: var(--pn-muted); margin-top: 2px; }
+
+/* Motivos */
+.pn-motivo-celda { min-width: 230px; }
+.pn-motivo { font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--pn-line); border-radius: 10px; background: #fff; max-width: 260px; width: 100%; }
+.pn-motivo.is-vacio { border-color: #f1c7a9; background: #fff8f1; color: #9a5b1f; }
+.pn-motivo-cita { grid-column: 1 / -1; font-size: 11.5px; }
+.pn-nota { display: block; margin-top: 4px; font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--pn-line); border-radius: 10px; width: 100%; max-width: 260px; }
+.pn-motivos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.pn-motivos-col h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--pn-muted); margin: 6px 0 10px; }
