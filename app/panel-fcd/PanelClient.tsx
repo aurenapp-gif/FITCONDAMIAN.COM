@@ -77,7 +77,7 @@ const ORIGENES: [Origen, string][] = [
   ["mensaje", "Nos escriben ellas"],
 ];
 const COLOR_ORIGEN: Record<Origen, string> = { bienvenida: "#343337", saludo: "#b58fd6", historia: "#5aa6c8", leadmagnet: "#e77fc5", palabra: "#2f8f5b", comentario: "#f2b8dc", mensaje: "#d9a441" };
-const PERIODOS: (number | "mes")[] = ["mes", 7, 14, 30, 90];
+const PERIODOS: (number | "mes")[] = ["mes", 7, 14, 30, 90, 120, 180, 360];
 
 // Objetivos orientativos de cada paso del embudo (en %). Sirven para señalar el cuello de botella.
 const OBJETIVOS = { responden: 15, final: 25, datos: 70, agendan: 60, vienen: 70, compran: 25 };

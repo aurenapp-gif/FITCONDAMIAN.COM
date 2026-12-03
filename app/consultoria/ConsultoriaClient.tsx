@@ -9,7 +9,7 @@ const ORIGENES: [string, string][] = [
   ["leadmagnet", "Lead magnet en publicación"], ["palabra", "Escriben una palabra clave"], ["comentario", "Otros comentarios"], ["mensaje", "Nos escriben ellas"],
 ];
 const OBJ = { responden: 15, final: 25, datos: 70, vienen: 70, compran: 25 };
-const PERIODOS: (number | "mes")[] = ["mes", 7, 14, 30, 90];
+const PERIODOS: (number | "mes")[] = ["mes", 7, 14, 30, 90, 120, 180, 360];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
 const sumar = (iso: string, d: number) => { const x = new Date(`${iso}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };

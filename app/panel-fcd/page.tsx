@@ -47,6 +47,19 @@ export default async function Panel() {
     leer<Datos["recorridos"]>("recorridos", {}),
     leer<Datos["creativos"]>("creativos", {}),
   ]);
+  // Los anuncios de hace más de 120 días se agrupan por día y campaña para no cargar el navegador con miles de filas.
+  if (anuncios?.filas?.length) {
+    const corte = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
+    const viejas = new Map<string, NonNullable<typeof anuncios.filas>[number]>();
+    const recientes = anuncios.filas.filter((f) => {
+      if (f.fecha >= corte) return true;
+      const k = `${f.fecha}|${f.campana}`; const g = viejas.get(k);
+      if (!g) viejas.set(k, { ...f, anuncio: "(varios anuncios)", anuncio_id: `camp:${f.campana}`, conjunto: "" });
+      else { g.gasto += f.gasto; g.impresiones += f.impresiones; g.alcance += f.alcance; g.clics += f.clics; g.conversaciones += f.conversaciones; g.seguidores += f.seguidores; g.visitas_perfil += f.visitas_perfil; }
+      return false;
+    });
+    anuncios.filas = [...Array.from(viejas.values()), ...recientes];
+  }
   const ultimo = registro[0] || null;
   return (
     <PanelClient

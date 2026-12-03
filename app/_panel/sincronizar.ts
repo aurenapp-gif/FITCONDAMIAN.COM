@@ -341,7 +341,7 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
 
   Object.entries(recorridos).forEach(([id, rc]) => { if (final.has(id)) rc.final = true; if (datos.has(id)) rc.datos = true; });
   const recGuardado = await leer<Record<string, Recorrido>>("recorridos", {});
-  const limiteRec = sumarDias(hoy, -150);
+  const limiteRec = sumarDias(hoy, -400);
   Object.entries(recorridos).forEach(([id, rc]) => { const p = recGuardado[id]; recGuardado[id] = p && p.entrada < rc.entrada ? { ...rc, entrada: p.entrada, origen: p.origen } : rc; });
   Object.keys(recGuardado).forEach((id) => { if (String(recGuardado[id].entrada).slice(0, 10) < limiteRec) delete recGuardado[id]; });
   await guardar("recorridos", recGuardado); await marcarSync("recorridos");
@@ -361,7 +361,7 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
 
 // ---------- Ventas (Hotmart y Stripe) ----------
 export async function syncVentas(): Promise<Record<string, number | string>> {
-  const desdeMs = Date.now() - 400 * 864e5; // algo más de un año
+  const desdeMs = Date.UTC(2015, 0, 1); // todo el histórico disponible
   const res: Record<string, number | string> = {};
   const todas: Venta[] = [];
   if (hotmartListo()) { const h = await ventasHotmart(desdeMs); todas.push(...h.ventas); res.hotmart = h.ventas.length; }
@@ -377,14 +377,22 @@ export async function syncVentas(): Promise<Record<string, number | string>> {
 }
 
 // ---------- Meta Ads e Instagram ----------
-export async function syncMeta(): Promise<Record<string, unknown>> {
+export async function syncMeta(historico = false): Promise<Record<string, unknown>> {
   if (!metaListo()) return { omitido: "sin token de Meta" };
   const res: Record<string, unknown> = {};
   const hoy = diaMadrid(new Date());
-  const desde = sumarDias(`${hoy.slice(0, 8)}01`, -62); // el mes en curso y los dos anteriores
+  // Normalmente se relee el mes en curso y los dos anteriores; con «historico», todo lo que da Meta (~37 meses), por tramos de 90 días.
+  const desde = historico ? sumarDias(hoy, -1110) : sumarDias(`${hoy.slice(0, 8)}01`, -62);
   try {
-    const filas = await anunciosMeta(desde, hoy);
-    await guardar("anuncios", { desde, hasta: hoy, filas });
+    const nuevas: Awaited<ReturnType<typeof anunciosMeta>> = [];
+    for (let ini = desde; ini <= hoy; ini = sumarDias(ini, 90)) {
+      const fin = sumarDias(ini, 89) < hoy ? sumarDias(ini, 89) : hoy;
+      nuevas.push(...(await anunciosMeta(ini, fin)));
+    }
+    const previo = await leer<{ desde?: string; filas?: typeof nuevas }>("anuncios", {});
+    const filas = [...(previo.filas || []).filter((f) => f.fecha < desde), ...nuevas].sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+    const primero = filas[0]?.fecha || desde;
+    await guardar("anuncios", { desde: primero, hasta: hoy, filas });
     res.anuncios = filas.length;
     res.gasto = Math.round(filas.reduce((t, f) => t + f.gasto, 0));
     res.conversaciones = filas.reduce((t, f) => t + f.conversaciones, 0);
@@ -430,13 +438,13 @@ export async function syncMeta(): Promise<Record<string, unknown>> {
 }
 
 // ---------- Ejecución con registro ----------
-export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21): Promise<Record<string, unknown>> {
+export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, historico = false): Promise<Record<string, unknown>> {
   const informe: Record<string, unknown> = { via, inicio: new Date().toISOString() };
   try {
     informe.rapida = await syncRapida();
-    try { informe.meta = await syncMeta(); } catch (e) { informe.meta = { error: e instanceof Error ? e.message : String(e) }; }
+    try { informe.meta = await syncMeta(historico); } catch (e) { informe.meta = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.ventas = await syncVentas(); } catch (e) { informe.ventas = { error: e instanceof Error ? e.message : String(e) }; }
-    if (completo) informe.embudo = await syncEmbudo(Math.min(90, Math.max(7, diasEmbudo)));
+    if (completo) informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo)));
     informe.ok = true;
   } catch (e) {
     informe.ok = false;
