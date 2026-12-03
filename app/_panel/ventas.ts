@@ -35,15 +35,30 @@ type ItemHotmart = {
   purchase?: { transaction?: string; order_date?: number; approved_date?: number; status?: string; price?: { value?: number; currency_code?: string }; hotmart_fee?: { total?: number; fixed?: number; percentage?: number; base?: number } };
 };
 
+// Hotmart no acepta rangos muy largos: se pide año a año hacia atrás hasta desdeMs (o hasta que un tramo falle o venga vacío dos veces).
 export async function ventasHotmart(desdeMs: number): Promise<{ ventas: Venta[]; total: number }> {
   const token = await tokenHotmart();
+  const ventas: Venta[] = []; let total = 0; let vacios = 0;
+  for (let fin = Date.now(); fin > desdeMs; fin -= 360 * 864e5) {
+    const ini = Math.max(desdeMs, fin - 360 * 864e5);
+    try {
+      const r = await ventasHotmartTramo(token, ini, fin);
+      ventas.push(...r.ventas); total += r.total;
+      vacios = r.ventas.length ? 0 : vacios + 1;
+      if (vacios >= 2) break;
+    } catch (e) { if (!ventas.length) throw e; break; }
+  }
+  return { ventas, total };
+}
+
+async function ventasHotmartTramo(token: string, desdeMs: number, hastaMs: number): Promise<{ ventas: Venta[]; total: number }> {
   const ventas: Venta[] = [];
   let pagina: string | undefined;
   let total = 0;
   for (let i = 0; i < 40; i++) {
     const url = new URL("https://developers.hotmart.com/payments/api/v1/sales/history");
     url.searchParams.set("start_date", String(desdeMs));
-    url.searchParams.set("end_date", String(Date.now()));
+    url.searchParams.set("end_date", String(hastaMs));
     url.searchParams.set("max_results", "500");
     if (pagina) url.searchParams.set("page_token", pagina);
     const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, cache: "no-store" });
