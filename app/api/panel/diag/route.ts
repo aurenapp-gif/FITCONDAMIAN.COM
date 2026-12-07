@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { cronCorrecto } from "../../../_panel/auth";
 import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
 import { estudioAperturas } from "../../../_panel/sincronizar";
+import { seguidoresDetalle } from "../../../_panel/meta";
+import { leer } from "../../../_panel/store";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
 // y devuelve solo los recuentos, nunca las conversaciones.
@@ -16,6 +18,18 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._seg) {
+    // Seguidores reales por día: foto diaria del total, altas/bajas de Instagram, seguidores de anuncios y bienvenidas de Ninjo.
+    const dias = Math.min(28, Number(q._seg) || 5);
+    const desde = new Date(Date.now() - (dias + 1) * 864e5).toISOString().slice(0, 10);
+    const fotos = await leer<Record<string, { seguidores: number }>>("seguidores", {});
+    const ads = await leer<{ filas?: { fecha: string; seguidores: number; gasto: number }[] }>("anuncios", {});
+    const porDiaAds: Record<string, { seg: number; gasto: number }> = {};
+    for (const f of ads.filas || []) if (f.fecha >= desde) { const d = (porDiaAds[f.fecha] ||= { seg: 0, gasto: 0 }); d.seg += f.seguidores; d.gasto += f.gasto; }
+    let ninjo: unknown = null; try { ninjo = await estudioAperturas(dias + 1); } catch (e) { ninjo = String(e); }
+    let ig: unknown = null; try { ig = await seguidoresDetalle(dias); } catch (e) { ig = String(e); }
+    return NextResponse.json({ fotos: Object.fromEntries(Object.entries(fotos).filter(([k]) => k >= desde).sort()), ads: porDiaAds, ig, ninjo: JSON.stringify(ninjo).slice(0, 4000) });
   }
   if (q._origenes) {
     // Cómo empiezan las conversaciones: tipos de mensaje, campos disponibles y primeros textos (recortados).

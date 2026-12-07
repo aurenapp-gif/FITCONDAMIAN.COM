@@ -142,3 +142,28 @@ export async function competenciaMeta(usuarios: string[]): Promise<CuentaAjena[]
   }
   return out;
 }
+
+// Detalle diario de seguidores: altas brutas (follower_count) y, día a día, seguir/dejar de seguir (follows_and_unfollows).
+export async function seguidoresDetalle(dias: number): Promise<{ dia: string; nuevos?: number; follows?: number; unfollows?: number; error?: string }[]> {
+  const ig = await idInstagram();
+  const out: { dia: string; nuevos?: number; follows?: number; unfollows?: number; error?: string }[] = [];
+  const hoy0 = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) / 1000;
+  const nuevos: Record<string, number> = {};
+  try {
+    const r = await graph<{ data: { values: { value: number; end_time: string }[] }[] }>(`${ig}/insights`, { metric: "follower_count", period: "day", since: String(hoy0 - (dias + 1) * 86400), until: String(hoy0 + 86400) });
+    for (const v of r.data?.[0]?.values || []) nuevos[v.end_time.slice(0, 10)] = Number(v.value) || 0;
+  } catch { /* sigue con el resto */ }
+  for (let i = dias; i >= 0; i--) {
+    const ini = hoy0 - i * 86400, dia = new Date(ini * 1000).toISOString().slice(0, 10);
+    const fila: { dia: string; nuevos?: number; follows?: number; unfollows?: number; error?: string } = { dia, nuevos: nuevos[dia] ?? nuevos[new Date((ini + 86400) * 1000).toISOString().slice(0, 10)] };
+    try {
+      const r = await graph<{ data: { total_value?: { breakdowns?: { results?: { dimension_values: string[]; value: number }[] }[] } }[] }>(`${ig}/insights`, { metric: "follows_and_unfollows", period: "day", metric_type: "total_value", breakdown: "follow_type", since: String(ini), until: String(ini + 86400) });
+      for (const x of r.data?.[0]?.total_value?.breakdowns?.[0]?.results || []) {
+        if (/^FOLLOWER$/i.test(x.dimension_values[0])) fila.follows = x.value;
+        else if (/NON_FOLLOWER/i.test(x.dimension_values[0])) fila.unfollows = x.value;
+      }
+    } catch (e) { fila.error = e instanceof Error ? e.message.slice(0, 160) : String(e); }
+    out.push(fila);
+  }
+  return out;
+}
