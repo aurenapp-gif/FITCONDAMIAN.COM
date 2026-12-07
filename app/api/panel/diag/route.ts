@@ -29,7 +29,9 @@ export async function GET(req: Request) {
     for (const f of ads.filas || []) if (f.fecha >= desde) { const d = (porDiaAds[f.fecha] ||= { seg: 0, gasto: 0 }); d.seg += f.seguidores; d.gasto += f.gasto; }
     let ninjo: unknown = null; try { ninjo = await estudioAperturas(dias + 1); } catch (e) { ninjo = String(e); }
     let ig: unknown = null; try { ig = await seguidoresDetalle(dias); } catch (e) { ig = String(e); }
-    return NextResponse.json({ fotos: Object.fromEntries(Object.entries(fotos).filter(([k]) => k >= desde).sort()), ads: porDiaAds, ig, ninjo: JSON.stringify(ninjo).slice(0, 4000) });
+    const emb = await leer<Record<string, Record<string, unknown>>>("embudo", {});
+    const embudo = Object.fromEntries(Object.entries(emb).filter(([k]) => k >= desde).sort().map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([kk, vv]) => typeof vv === "number"))]));
+    return NextResponse.json({ fotos: Object.fromEntries(Object.entries(fotos).filter(([k]) => k >= desde).sort()), ads: porDiaAds, ig, embudo, ninjo: q.ninjo ? JSON.stringify(ninjo).slice(0, 4000) : undefined });
   }
   if (q._origenes) {
     // Cómo empiezan las conversaciones: tipos de mensaje, campos disponibles y primeros textos (recortados).
