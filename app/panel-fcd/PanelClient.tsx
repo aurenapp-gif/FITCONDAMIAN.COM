@@ -19,10 +19,10 @@ const motivosPara = (l: { asistio: string; vendido: string }) => (l.vendido === 
 type Publicacion = { id?: string; codigo: string; fecha: string; tipo: string; texto: string; enlace: string; likes: number; comentarios: number };
 type FilaContenido = { post: string; fecha: string; entran: number; conversan: number; final: number; datos: number; ids?: string[] };
 type FilaOrigen = { origen: string; conversaciones: number; agendas: number };
-type FilaAnuncio = { fecha: string; campana: string; conjunto: string; anuncio: string; anuncio_id: string; gasto: number; impresiones: number; alcance: number; clics: number; conversaciones: number; seguidores: number; visitas_perfil: number };
+type FilaAnuncio = { fecha: string; campana: string; conjunto: string; anuncio: string; anuncio_id: string; gasto: number; impresiones: number; alcance: number; clics: number; conversaciones: number; seguidores: number; visitas_perfil: number; objetivo?: string };
 type ItemEstudio = { titulo: string; etiqueta?: string; texto?: string; bloque?: string; medir?: string };
 type Estudio = { id: string; fecha: string; titular: string; cuello?: { paso?: string; tasa?: number | null; objetivo?: number | null; detalle?: string }; secciones: { id?: string; titulo: string; intro?: string; items: ItemEstudio[] }[]; fuentes?: string[] };
-type DatosInstagram = { seguidores_dia?: Record<string, number>; medios?: Record<string, Record<string, number>>; leido?: string };
+type DatosInstagram = { seguidores_dia?: Record<string, number>; altas_dia?: Record<string, number>; bajas_dia?: Record<string, number>; medios?: Record<string, Record<string, number>>; leido?: string };
 
 export type Datos = {
   embudo: Record<string, DiaEmbudo>;
@@ -79,11 +79,58 @@ const ORIGENES: [Origen, string][] = [
 const COLOR_ORIGEN: Record<Origen, string> = { bienvenida: "#343337", saludo: "#b58fd6", historia: "#5aa6c8", leadmagnet: "#e77fc5", palabra: "#2f8f5b", comentario: "#f2b8dc", mensaje: "#d9a441" };
 const PERIODOS: (number | "mes")[] = ["mes", 7, 14, 30, 90, 120, 180, 360];
 
+// Columnas de la hoja de KPIs (mismo orden que «KPIs Funnel Instagram»). Los % y costes se calculan sobre las sumas.
+type K = Record<string, number>;
+const kDiv = (a: number, b: number) => (b > 0 ? a / b : null);
+const kPct = (a: number, b: number) => { const r = kDiv(a, b); return r == null ? "—" : `${Math.round(r * 100)}%`; };
+const kEur = (n: number | null) => (n == null || !n ? "—" : `${n.toLocaleString("es-ES", { minimumFractionDigits: n < 100 ? 2 : 0, maximumFractionDigits: n < 100 ? 2 : 0 })} €`);
+const kInt = (n: number | undefined) => (n ? Math.round(n).toLocaleString("es-ES") : "0");
+type ColKpi = { grupo: string; titulo: string; ayuda: string; n: (x: K) => number | null; tipo: "eur" | "int" | "pct"; ratio?: boolean; extra?: (x: K) => string };
+const COLUMNAS_KPI: ColKpi[] = [
+  { grupo: "Tráfico", titulo: "Ads tráfico", tipo: "eur", n: (x) => x.adsTrafico || 0, ayuda: "Gasto en Meta Ads de campañas de seguidores/tráfico (todo lo que no es de mensajes)." },
+  { grupo: "Tráfico", titulo: "Nuevos seguidores", tipo: "int", n: (x) => (x.nuevos == null ? null : x.nuevos), extra: (x) => (x.nuevos != null && x.bajas != null ? ` (${x.nuevos - x.bajas >= 0 ? "+" : "−"}${Math.abs(Math.round(x.nuevos - x.bajas)).toLocaleString("es-ES")})` : ""), ayuda: "Altas de seguidores que da Instagram ese día. Entre paréntesis, el neto tras restar los que dejan de seguir." },
+  { grupo: "Tráfico", titulo: "CPS", tipo: "eur", ratio: true, n: (x) => kDiv(x.adsTrafico || 0, x.nuevos || 0), ayuda: "Coste por seguidor: Ads tráfico ÷ nuevos seguidores." },
+  { grupo: "Tráfico", titulo: "DM ads", tipo: "eur", n: (x) => x.adsDM || 0, ayuda: "Gasto en campañas de mensajes (objetivo mensajes o con conversaciones iniciadas)." },
+  { grupo: "Mensajes", titulo: "Mensajes inbound", tipo: "int", n: (x) => x.inbound || 0, ayuda: "Personas que nos escriben primero por privado (sin palabra clave)." },
+  { grupo: "Mensajes", titulo: "Costo por DM", tipo: "eur", ratio: true, n: (x) => kDiv(x.adsDM || 0, x.inbound || 0), ayuda: "DM ads ÷ mensajes inbound." },
+  { grupo: "Mensajes", titulo: "Mensajes automáticos", tipo: "int", n: (x) => x.auto || 0, ayuda: "Lo que en Manychat sería la automatización: palabra clave por privado (QUIERO…) + comentarios de lead magnet." },
+  { grupo: "Mensajes", titulo: "Aperturas enviadas", tipo: "int", n: (x) => x.aperturas || 0, ayuda: "Bienvenidas, mensajes a seguidoras y respuestas a historias que enviamos nosotros." },
+  { grupo: "Appointment setting", titulo: "Conversaciones", tipo: "int", n: (x) => (x.conEventos ? x.conv || 0 : null), ayuda: "Personas con las que empieza una conversación de ida y vuelta ese día (responden a un mensaje nuestro). Cada persona cuenta una vez, el día que ocurre." },
+  { grupo: "Appointment setting", titulo: "Ofertas hechas", tipo: "int", n: (x) => (x.conEventos ? x.ofertas || 0 : null), ayuda: "Primera propuesta de llamada a cada persona (la asesoría, pedir correo y teléfono para la invitación, o día y hora). Se lee del texto de los mensajes, el día que se envía." },
+  { grupo: "Appointment setting", titulo: "LL agendadas", tipo: "int", n: (x) => x.agendadas || 0, ayuda: "Citas creadas ese día en el calendario de GoHighLevel (sin las canceladas)." },
+  { grupo: "Appointment setting", titulo: "% agendamiento", tipo: "pct", ratio: true, n: (x) => kDiv(x.agendadas || 0, x.ofertas || 0), ayuda: "LL agendadas ÷ ofertas hechas." },
+  { grupo: "Ventas", titulo: "LL tomadas", tipo: "int", n: (x) => x.tomadas || 0, ayuda: "Llamadas de ese día a las que la persona vino (marcadas en la agenda o con venta)." },
+  { grupo: "Ventas", titulo: "% asistencia", tipo: "pct", ratio: true, n: (x) => kDiv(x.tomadas || 0, x.programadas || 0), ayuda: "LL tomadas ÷ llamadas programadas ese día (no canceladas)." },
+  { grupo: "Ventas", titulo: "LL calificadas", tipo: "int", n: (x) => x.calificadas || 0, ayuda: "Llamadas tomadas menos las marcadas «No cualifica» en el motivo." },
+  { grupo: "Ventas", titulo: "% calificación", tipo: "pct", ratio: true, n: (x) => kDiv(x.calificadas || 0, x.tomadas || 0), ayuda: "LL calificadas ÷ LL tomadas." },
+  { grupo: "Ventas", titulo: "Unidades vendidas", tipo: "int", n: (x) => x.unidades || 0, ayuda: "Ventas nuevas ese día (Hotmart, Stripe, manuales y llamadas marcadas como venta aún sin cobro). Las cuotas no cuentan como venta nueva." },
+  { grupo: "Ventas", titulo: "% de cierre", tipo: "pct", ratio: true, n: (x) => kDiv(x.ventasLlamada || 0, x.calificadas || 0), ayuda: "Llamadas con venta ÷ LL calificadas (por día de la llamada)." },
+  { grupo: "Ventas", titulo: "Dinero recolectado", tipo: "eur", n: (x) => x.cash || 0, ayuda: "Cash collect: lo que entra ese día tras comisiones (Hotmart, Stripe, Sequra…), incluidas las cuotas de ventas anteriores." },
+  { grupo: "Ventas", titulo: "Total vendido", tipo: "eur", n: (x) => x.vendido || 0, ayuda: "Facturación: valor total de las ventas nuevas de ese día (también lo que queda por cobrar a plazos)." },
+];
+const verKpi = (c: ColKpi, x: K) => {
+  if (!Object.keys(x).length) return "—";
+  const v = c.n(x);
+  if (v == null) return "—";
+  const base = c.tipo === "pct" ? `${Math.round(v * 100)}%` : c.tipo === "eur" ? kEur(v) : kInt(v);
+  return base + (c.extra ? c.extra(x) : "");
+};
+// Para pegar en Google Sheets: números sin símbolos ni separadores de miles (los % como fracción).
+const crudoKpi = (c: ColKpi, x: K) => { const v = c.n(x); return v == null ? "" : c.tipo === "int" ? String(Math.round(v)) : String(Math.round(v * (c.tipo === "pct" ? 10000 : 100)) / (c.tipo === "pct" ? 10000 : 100)); };
+const sumarK = (filas: (K | undefined)[]) => {
+  const t: K = {};
+  filas.forEach((x) => { if (!x) return; Object.entries(x).forEach(([k, v]) => { if (k === "conEventos") t[k] = Math.max(t[k] || 0, v); else t[k] = (t[k] || 0) + v; }); });
+  if (!filas.some((x) => x && x.nuevos != null)) delete t.nuevos;
+  if (!filas.some((x) => x && x.bajas != null)) delete t.bajas;
+  return t;
+};
+
 // Objetivos orientativos de cada paso del embudo (en %). Sirven para señalar el cuello de botella.
 const OBJETIVOS = { responden: 15, final: 25, datos: 70, agendan: 60, vienen: 70, compran: 25 };
 
 const PESTANAS = [
   ["resumen", "Resumen"],
+  ["kpis", "KPIs diarios"],
   ["tareas", "Tareas"],
   ["recorrido", "Recorrido"],
   ["agenda", "Agenda"],
@@ -100,7 +147,7 @@ type Pestana = (typeof PESTANAS)[number][0];
 
 // Iconos de la barra lateral (trazo simple, 24x24).
 const ICONOS: Record<string, string> = {
-  resumen: "M3 12l9-8 9 8M5 10v10h14V10", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", recorrido: "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 17h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
+  resumen: "M3 12l9-8 9 8M5 10v10h14V10", kpis: "M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", recorrido: "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 17h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
   estudio: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z", embudo: "M3 4h18l-7 9v6l-4 2v-8z", captacion: "M4 20v-1a5 5 0 0 1 10 0v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 11l2 2 4-4",
   anuncios: "M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 9a4 4 0 0 1 0 6", gastos: "M3 7h18v12H3zM3 11h18M7 15h3", ventas: "M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2",
   contenido: "M4 5h16v14H4zM10 9l5 3-5 3z", fuentes: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -394,7 +441,13 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     const cashNuevas = lista.filter((v) => idsNuevas.has(v.id)).reduce((t, v) => t + netoDe(v), 0);
     const brutoNuevas = lista.filter((v) => idsNuevas.has(v.id)).reduce((t, v) => t + v.importe, 0);
     const nVentas = nuevas.length + sinCobro.length;
-    return {
+    // Todas las ventas (sin filtro de periodo) para la hoja de KPIs diarios.
+    const todas = ventasAgr.map((c) => ({ primero: c.primero, valor: valorDe(c).valor, email: c.email }));
+    const sinCobroTodas = datos.agendas.filter((a) => {
+      const r = resultados[a.id]; const em = String(a.email || "").toLowerCase();
+      return a.estado !== "CANCELLED" && r && r.vendido === "si" && typeof r.importe === "number" && r.importe > 0 && !(em && emailsCobro.has(em)) && !cobradas.some((v) => v.agendaId === a.id);
+    }).map((a) => ({ primero: a.fecha, valor: resultados[a.id].importe as number, email: String(a.email || "") }));
+    return { todas, sinCobroTodas,
       conLlamada, lista, total: Math.round(total), n: compradoras.size, cobros: lista.length, deLlamada: compradorasLlamada.size, totalLlamada: Math.round(deLlamada.reduce((s, v) => s + v.importe, 0)), emailsLlamada,
       nuevas, sinCobro, facturacion: Math.round(facturacion), pendiente: Math.round(pendiente), nVentas,
       ticket: nVentas ? Math.round(facturacion / nVentas) : null, cashNuevas: Math.round(cashNuevas), cashAnteriores: Math.round(total - cashNuevas),
@@ -402,6 +455,47 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cobradas, desde, datos.agendas, resultados, valores, comisiones]);
+
+  // ---------- KPIs diarios (misma estructura que la hoja «KPIs Funnel Instagram») ----------
+  const [mesKpi, setMesKpi] = useState(hoy.slice(0, 7));
+  const [avisoKpi, setAvisoKpi] = useState("");
+  const kpiDias = useMemo(() => {
+    const diaDe = (iso: string) => { const t = new Date(iso); return Number.isNaN(t.getTime()) ? String(iso).slice(0, 10) : fmtDia.format(t); };
+    const esDM = (f: FilaAnuncio) => f.objetivo === "MESSAGES" || f.conversaciones > 0 || /\bdm\b|mensaje|direct/i.test(f.campana);
+    const m = new Map<string, Record<string, number>>();
+    const fila = (d: string) => { let x = m.get(d); if (!x) { x = {}; m.set(d, x); } return x; };
+    const suma = (d: string, k: string, v = 1) => { const x = fila(d); x[k] = (x[k] || 0) + v; };
+    (datos.anuncios?.filas || []).forEach((f) => { suma(f.fecha, esDM(f) ? "adsDM" : "adsTrafico", f.gasto); if (esDM(f)) suma(f.fecha, "dmMeta", f.conversaciones); });
+    const ig = datos.instagram || {};
+    Object.entries(ig.seguidores_dia || {}).forEach(([d, v]) => { fila(d).nuevos = Number(v) || 0; });
+    Object.entries(ig.altas_dia || {}).forEach(([d, v]) => { fila(d).nuevos = Number(v) || 0; });
+    Object.entries(ig.bajas_dia || {}).forEach(([d, v]) => { fila(d).bajas = Number(v) || 0; });
+    Object.entries(datos.embudo).forEach(([d, e]) => {
+      const x = fila(d);
+      x.inbound = Math.max(0, num(e.mensaje_entran));
+      x.auto = Math.max(0, num(e.palabra_entran)) + Math.max(0, num(e.leadmagnet_entran));
+      x.aperturas = num(e.ap_b) + num(e.ap_s) + num(e.ap_h) + num(e.ap_o);
+      if (e.k_conv != null) { x.conv = num(e.k_conv); x.ofertas = num(e.k_ofertas); x.datosDados = num(e.k_datos); x.conEventos = 1; }
+    });
+    const ahora = Date.now();
+    datos.agendas.filter((a) => a.estado !== "CANCELLED").forEach((a) => {
+      if (a.reservada) suma(diaDe(a.reservada), "agendadas");
+      if (new Date(a.fecha).getTime() >= ahora) return;
+      const d = diaDe(a.fecha); const l = evaluar(a);
+      suma(d, "programadas");
+      if (l.asistio === "si") {
+        suma(d, "tomadas");
+        const noCualifica = l.vendido === "no" && String(resultados[a.id]?.motivo || "").startsWith("No cualifica");
+        if (!noCualifica) suma(d, "calificadas");
+        if (l.vendido === "si") suma(d, "ventasLlamada");
+      }
+      if (!l.asistio) suma(d, "sinMarcar");
+    });
+    [...ventasPeriodo.todas, ...ventasPeriodo.sinCobroTodas].forEach((v) => { const d = diaDe(v.primero); suma(d, "unidades"); suma(d, "vendido", v.valor); });
+    cobradas.forEach((v) => { const d = diaDe(v.fecha); suma(d, "cash", netoDe(v)); suma(d, "cashBruto", v.importe); });
+    return m;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [datos.anuncios, datos.instagram, datos.embudo, datos.agendas, evaluar, resultados, ventasPeriodo, cobradas, comisiones]);
 
   const gastoVacio = () => ({ id: "", concepto: "", categoria: CATEGORIAS_GASTO[0][0], importe: "", tipo: "mensual" as "mensual" | "puntual", fecha: hoyMadrid(), desde: `${hoyMadrid().slice(0, 8)}01`, hasta: "", captacion: true });
   const [formGasto, setFormGasto] = useState<ReturnType<typeof gastoVacio> | null>(null);
@@ -1470,6 +1564,76 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             <p className="pn-sub">Solo aparecen las personas con conversación en Ninjo (bienvenida, mensaje a seguidora, historia, comentario o mensaje suyo); las seguidoras a las que nadie escribió no tienen recorrido. La compra se marca en la llamada o se detecta sola cuando el correo coincide con Hotmart o Stripe.</p>
           </Seccion>
         )}
+
+        {pestana === "kpis" && (() => {
+          const [y, mo] = mesKpi.split("-").map(Number);
+          const ultimo = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+          const diasMes = Array.from({ length: ultimo }, (_, i) => `${mesKpi}-${String(i + 1).padStart(2, "0")}`).filter((d) => d <= hoy);
+          const totalMes = sumarK(diasMes.map((d) => kpiDias.get(d)));
+          const mover = (n: number) => { const t = new Date(Date.UTC(y, mo - 1 + n, 1)); setMesKpi(t.toISOString().slice(0, 7)); };
+          const grupos = COLUMNAS_KPI.reduce<{ g: string; n: number }[]>((acc, c) => { const u = acc[acc.length - 1]; if (u && u.g === c.grupo) u.n++; else acc.push({ g: c.grupo, n: 1 }); return acc; }, []);
+          const meses = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`).filter((mm) => `${mm}-01` <= hoy);
+          const totMesDe = (mm: string) => sumarK(Array.from(kpiDias.entries()).filter(([d]) => d.startsWith(mm) && d <= hoy).map(([, v]) => v));
+          const copiar = () => {
+            const filas = [["Día", ...COLUMNAS_KPI.map((c) => c.titulo)], ...diasMes.map((d) => [String(Number(d.slice(8))), ...COLUMNAS_KPI.map((c) => crudoKpi(c, kpiDias.get(d) || {}))]), ["Total", ...COLUMNAS_KPI.map((c) => crudoKpi(c, totalMes))]];
+            navigator.clipboard?.writeText(filas.map((f) => f.join("\t")).join("\n")).then(() => setAvisoKpi("Copiado: pégalo en la hoja (celda A10)."), () => setAvisoKpi("No se ha podido copiar."));
+          };
+          return (
+            <>
+              <div className="pn-sem-nav">
+                <button type="button" className="pn-btn pn-btn-sec" onClick={() => mover(-1)} aria-label="Mes anterior">←</button>
+                <div><b>{MESES_LARGOS[mo - 1][0].toUpperCase() + MESES_LARGOS[mo - 1].slice(1)} {y}</b><small>{diasMes.length ? `del 1 al ${Number(diasMes[diasMes.length - 1].slice(8))}` : "aún no ha empezado"}</small></div>
+                <button type="button" className="pn-btn pn-btn-sec" onClick={() => mover(1)} aria-label="Mes siguiente" disabled={mesKpi >= hoy.slice(0, 7)}>→</button>
+                {mesKpi !== hoy.slice(0, 7) && <button type="button" className="pn-link" onClick={() => setMesKpi(hoy.slice(0, 7))}>Volver a este mes</button>}
+                <button type="button" className="pn-btn pn-btn-sec pn-kpi-copiar" onClick={copiar}>Copiar para Google Sheets</button>
+                {avisoKpi && <span className="pn-sub" role="status">{avisoKpi}</span>}
+              </div>
+              <div className="pn-kpis">
+                <Kpi destacado etiqueta="Total vendido" valor={kEur(totalMes.vendido || 0)} pie={`${kInt(totalMes.unidades)} ventas · ${kEur(totalMes.cash || 0)} recolectado`} />
+                <Kpi etiqueta="Ofertas → agendas" valor={kPct(totalMes.agendadas || 0, totalMes.ofertas || 0)} pie={`${kInt(totalMes.ofertas)} ofertas · ${kInt(totalMes.agendadas)} agendadas`} />
+                <Kpi etiqueta="Asistencia" valor={kPct(totalMes.tomadas || 0, totalMes.programadas || 0)} pie={`${kInt(totalMes.tomadas)} de ${kInt(totalMes.programadas)} llamadas${totalMes.sinMarcar ? ` · ${kInt(totalMes.sinMarcar)} sin marcar` : ""}`} tono={totalMes.sinMarcar ? "warn" : "neutro"} />
+                <Kpi etiqueta="Cierre" valor={kPct(totalMes.ventasLlamada || 0, totalMes.calificadas || 0)} pie={`${kInt(totalMes.ventasLlamada)} ventas de ${kInt(totalMes.calificadas)} calificadas`} />
+              </div>
+              <div className="pn-tablewrap pn-kpi-wrap">
+                <table className="pn-table pn-kpi-tabla">
+                  <thead>
+                    <tr className="pn-kpi-grupos"><th />{grupos.map((g) => <th key={g.g} colSpan={g.n}>{g.g}</th>)}</tr>
+                    <tr><th>Día</th>{COLUMNAS_KPI.map((c) => <th key={c.titulo} className="r" title={c.ayuda}>{c.titulo}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {diasMes.map((d) => { const x = kpiDias.get(d) || {}; return (
+                      <tr key={d} className={d === hoy ? "is-hoy" : undefined}>
+                        <td title={fmtLargo.format(new Date(`${d}T12:00:00Z`))}>{Number(d.slice(8))}</td>
+                        {COLUMNAS_KPI.map((c) => <td key={c.titulo} className={`r${c.ratio ? " pn-kpi-ratio" : ""}`}>{verKpi(c, x)}</td>)}
+                      </tr>
+                    ); })}
+                    <tr className="pn-total"><td>Total</td>{COLUMNAS_KPI.map((c) => <td key={c.titulo} className="r">{verKpi(c, totalMes)}</td>)}</tr>
+                  </tbody>
+                </table>
+              </div>
+              <Seccion titulo={`Resumen ${y} por meses`} sub="Las mismas columnas sumadas por mes (los % y costes se calculan sobre el total del mes). Pulsa un mes para verlo día a día.">
+                <div className="pn-tablewrap pn-kpi-wrap">
+                  <table className="pn-table pn-kpi-tabla">
+                    <thead><tr><th>Mes</th>{COLUMNAS_KPI.map((c) => <th key={c.titulo} className="r" title={c.ayuda}>{c.titulo}</th>)}</tr></thead>
+                    <tbody>
+                      {meses.map((mm) => { const x = totMesDe(mm); return (
+                        <tr key={mm} className={mm === mesKpi ? "is-hoy" : undefined}>
+                          <td><button type="button" className="pn-link" onClick={() => setMesKpi(mm)}>{MESES_LARGOS[Number(mm.slice(5)) - 1]}</button></td>
+                          {COLUMNAS_KPI.map((c) => <td key={c.titulo} className={`r${c.ratio ? " pn-kpi-ratio" : ""}`}>{verKpi(c, x)}</td>)}
+                        </tr>
+                      ); })}
+                      <tr className="pn-total"><td>{y}</td>{COLUMNAS_KPI.map((c) => <td key={c.titulo} className="r">{verKpi(c, sumarK(meses.map(totMesDe)))}</td>)}</tr>
+                    </tbody>
+                  </table>
+                </div>
+              </Seccion>
+              <Seccion titulo="Cómo se mide cada columna" sub="Todo sale solo de Meta, Instagram, Ninjo, GoHighLevel, Hotmart, Stripe y tus ventas manuales. Lo único manual es marcar en la agenda si vino, si compró y el motivo.">
+                <dl className="pn-kpi-def">{COLUMNAS_KPI.map((c) => <div key={c.titulo}><dt>{c.titulo}</dt><dd>{c.ayuda}</dd></div>)}</dl>
+                <p className="pn-sub">Instagram solo deja descargar los seguidores de los últimos 30 días: lo anterior está desde que el panel empezó a guardarlos. Conversaciones y ofertas se cuentan desde la última sincronización completa del histórico de Ninjo (un año).</p>
+              </Seccion>
+            </>
+          );
+        })()}
 
         {pestana === "agenda" && (
           <>

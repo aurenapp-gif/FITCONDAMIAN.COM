@@ -106,7 +106,8 @@ function tipoApertura(texto: string): "b" | "s" | "o" | "h" | null {
 }
 
 // Oferta de llamada (propuesta de calendario): el setter propone la asesoría/llamada o pide correo y teléfono para la invitación.
-const OFERTA = /asesoria personalizada|tener una (reunion|llamada|videollamada|asesoria)|hacer una (llamada|videollamada|reunion)|(dime|pasame|dame|mandame|enviame) tu (correo|email|mail)|correo y telefono|telefono y correo|(mando|envio) (ahora )?la invitacion|para (crear|enviarte|mandarte) la invitacion|que disponibilidad tienes|reservar (tu|una) (llamada|plaza)|calendly|leadconnector|widget\/booking/;
+const OFERTA = /asesoria personalizada|tener una (reunion|llamada|videollamada|asesoria)|hacer una (llamada|videollamada|reunion)|(dime|pasame|dame|mandame|enviame)( por fi| porfa)? (tu |el )?(correo|email|mail|numero|telefono|nombre completo)|correo y telefono|telefono y correo|numero y correo|(mando|envio) (ahora )?la invitacion|(crear|enviarte|mandarte) la invitacion|dejartelo apuntado|que disponibilidad tienes|que dia y a que hora|tengo huecos|reservar (tu|una) (llamada|plaza)|calendly|leadconnector|widget\/booking/;
+const NO_OFERTA = /closer|jefe de ventas|equipo de ventas|setter/;
 
 function clasificar(c: Conversacion) {
   const msgs = (c.messages || []).slice().sort((a, b) => String(a.sent_at || "").localeCompare(String(b.sent_at || "")));
@@ -331,7 +332,7 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
     let salida = false; let conv = ""; let oferta = ""; let dat = "";
     for (const m of ms) {
       const t = String(m.sent_at);
-      if (m.direction === "OUTBOUND") { salida = true; if (!oferta && OFERTA.test(sinAcentosTxt(m.content || ""))) oferta = t; }
+      if (m.direction === "OUTBOUND") { salida = true; if (!oferta && OFERTA.test(sinAcentosTxt(m.content || "")) && !NO_OFERTA.test(sinAcentosTxt(m.content || ""))) oferta = t; }
       else if (m.direction === "INBOUND") {
         if (salida && !conv) conv = t;
         if (!dat && oferta && /@[a-z0-9-]+\.|\[correo\]|(\+?\d[\d\s]{8,})/i.test(String(m.content || ""))) dat = t;
@@ -672,8 +673,8 @@ export async function revisarOfertas(dias = 30) {
   const soloNuestra: string[] = [], soloNinjo: string[][] = [];
   convs.forEach((c) => {
     const ms = (c.messages || []).filter((m) => m.sent_at && m.status !== "FAILED" && m.type !== "COMMENT").sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
-    const of = ms.find((m) => m.direction === "OUTBOUND" && OFERTA.test(sinAcentosTxt(m.content || "")));
-    if (of && !final.has(c.contact_id) && soloNuestra.length < 25) soloNuestra.push(limpiar(of.content || ""));
+    const of = ms.find((m) => m.direction === "OUTBOUND" && OFERTA.test(sinAcentosTxt(m.content || "")) && !NO_OFERTA.test(sinAcentosTxt(m.content || "")));
+    if (of && !final.has(c.contact_id) && soloNuestra.length < 25 && !/asesoria personalizada/.test(sinAcentosTxt(of.content || ""))) soloNuestra.push(limpiar(of.content || ""));
     if (!of && final.has(c.contact_id) && soloNinjo.length < 15) soloNinjo.push(ms.filter((m) => m.direction === "OUTBOUND").slice(-4).map((m) => limpiar(m.content || "")));
   });
   return { conversaciones: convs.length, marca_ninjo: final.size, soloNuestra, soloNinjo };
