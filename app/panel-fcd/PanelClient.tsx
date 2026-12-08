@@ -85,7 +85,7 @@ const kDiv = (a: number, b: number) => (b > 0 ? a / b : null);
 const kPct = (a: number, b: number) => { const r = kDiv(a, b); return r == null ? "—" : `${Math.round(r * 100)}%`; };
 const kEur = (n: number | null) => (n == null || !n ? "—" : `${n.toLocaleString("es-ES", { minimumFractionDigits: n < 100 ? 2 : 0, maximumFractionDigits: n < 100 ? 2 : 0 })} €`);
 const kInt = (n: number | undefined) => (n ? Math.round(n).toLocaleString("es-ES") : "0");
-type ColKpi = { grupo: string; titulo: string; ayuda: string; n: (x: K) => number | null; tipo: "eur" | "int" | "pct"; ratio?: boolean; extra?: (x: K) => string };
+type ColKpi = { grupo: string; titulo: string; ayuda: string; n: (x: K) => number | null; tipo: "eur" | "int" | "pct"; ratio?: boolean; extra?: (x: K) => string; soloPanel?: boolean };
 const COLUMNAS_KPI: ColKpi[] = [
   { grupo: "Tráfico", titulo: "Ads tráfico", tipo: "eur", n: (x) => x.adsTrafico || 0, ayuda: "Gasto en Meta Ads de campañas de seguidores/tráfico (todo lo que no es de mensajes)." },
   { grupo: "Tráfico", titulo: "Nuevos seguidores", tipo: "int", n: (x) => (x.nuevos == null ? null : x.nuevos), extra: (x) => (x.nuevos != null && x.bajas != null ? ` (${x.nuevos - x.bajas >= 0 ? "+" : "−"}${Math.abs(Math.round(x.nuevos - x.bajas)).toLocaleString("es-ES")})` : ""), ayuda: "Altas de seguidores que da Instagram ese día. Entre paréntesis, el neto tras restar los que dejan de seguir." },
@@ -94,7 +94,7 @@ const COLUMNAS_KPI: ColKpi[] = [
   { grupo: "Mensajes", titulo: "Mensajes inbound", tipo: "int", n: (x) => x.inbound || 0, ayuda: "Personas que nos escriben primero por privado (sin palabra clave)." },
   { grupo: "Mensajes", titulo: "Costo por DM", tipo: "eur", ratio: true, n: (x) => kDiv(x.adsDM || 0, x.inbound || 0), ayuda: "DM ads ÷ mensajes inbound." },
   { grupo: "Mensajes", titulo: "Mensajes automáticos", tipo: "int", n: (x) => x.auto || 0, ayuda: "Lo que en Manychat sería la automatización: palabra clave por privado (QUIERO…) + comentarios de lead magnet." },
-  { grupo: "Mensajes", titulo: "Aperturas enviadas", tipo: "int", n: (x) => x.aperturas || 0, ayuda: "Bienvenidas, mensajes a seguidoras y respuestas a historias que enviamos nosotros." },
+  { grupo: "Mensajes", titulo: "Aperturas enviadas", tipo: "int", soloPanel: true, n: (x) => x.aperturas || 0, ayuda: "Bienvenidas, mensajes a seguidoras y respuestas a historias que enviamos nosotros." },
   { grupo: "Appointment setting", titulo: "Conversaciones", tipo: "int", n: (x) => (x.conEventos ? x.conv || 0 : null), ayuda: "Personas con las que empieza una conversación de ida y vuelta ese día (responden a un mensaje nuestro). Cada persona cuenta una vez, el día que ocurre." },
   { grupo: "Appointment setting", titulo: "Ofertas hechas", tipo: "int", n: (x) => (x.conEventos ? x.ofertas || 0 : null), ayuda: "Primera propuesta de llamada a cada persona (la asesoría, pedir correo y teléfono para la invitación, o día y hora). Se lee del texto de los mensajes, el día que se envía." },
   { grupo: "Appointment setting", titulo: "LL agendadas", tipo: "int", n: (x) => x.agendadas || 0, ayuda: "Citas creadas ese día en el calendario de GoHighLevel (sin las canceladas)." },
@@ -1575,8 +1575,10 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
           const meses = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`).filter((mm) => `${mm}-01` <= hoy);
           const totMesDe = (mm: string) => sumarK(Array.from(kpiDias.entries()).filter(([d]) => d.startsWith(mm) && d <= hoy).map(([, v]) => v));
           const copiar = () => {
-            const filas = [["Día", ...COLUMNAS_KPI.map((c) => c.titulo)], ...diasMes.map((d) => [String(Number(d.slice(8))), ...COLUMNAS_KPI.map((c) => crudoKpi(c, kpiDias.get(d) || {}))]), ["Total", ...COLUMNAS_KPI.map((c) => crudoKpi(c, totalMes))]];
-            navigator.clipboard?.writeText(filas.map((f) => f.join("\t")).join("\n")).then(() => setAvisoKpi("Copiado: pégalo en la hoja (celda A10)."), () => setAvisoKpi("No se ha podido copiar."));
+            // Mismas columnas y orden que la hoja (sin «Aperturas enviadas», que la hoja no tiene); se pega en A11 sin cabecera.
+            const cols = COLUMNAS_KPI.filter((c) => !c.soloPanel);
+            const filas = diasMes.map((d) => [String(Number(d.slice(8))), ...cols.map((c) => crudoKpi(c, kpiDias.get(d) || {}))]);
+            navigator.clipboard?.writeText(filas.map((f) => f.join("\t")).join("\n")).then(() => setAvisoKpi("Copiado: pégalo en la hoja en la celda A11 (día 1)."), () => setAvisoKpi("No se ha podido copiar."));
           };
           return (
             <>
