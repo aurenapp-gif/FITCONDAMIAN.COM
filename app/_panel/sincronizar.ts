@@ -658,3 +658,23 @@ export async function configuracionSetter() {
   const total = JSON.stringify(bloques);
   return total.length > 120000 ? { recortado: true, bloques: total.slice(0, 120000) } : { bloques };
 }
+
+// Diagnóstico de la detección de ofertas: compara con la marca de Ninjo (booking_data_requested). Textos recortados, sin nombres.
+export async function revisarOfertas(dias = 30) {
+  const hoy = diaMadrid(new Date()); const desde = sumarDias(hoy, -dias);
+  type Pagina = { conversations: Conversacion[]; total_pages: number };
+  const base = { has_agent: "any", channel: "INSTAGRAM", sort_by: "first_message_at", limit: 100, last_message_after: `${desde}T00:00:00${offsetMadrid(desde)}` };
+  const p1 = await ninjoHerramienta<Pagina>("search_conversations", { ...base, page: 1 });
+  const resto = await enParalelo(Array.from({ length: Math.max(0, (p1.total_pages || 1) - 1) }, (_, i) => i + 2), 4, (page) => ninjoHerramienta<Pagina>("search_conversations", { ...base, page }));
+  const convs = [p1, ...resto].flatMap((p) => p.conversations || []);
+  const final = await idsContactos({ id: "booking_data_requested", value: "true" }, sumarDias(hoy, -(dias + 200)), sumarDias(hoy, 1));
+  const limpiar = (t: string) => String(t || "").replace(/\S+@\S+/g, "[correo]").replace(/\+?\d[\d\s]{7,}/g, "[tel]").replace(/\s+/g, " ").slice(0, 170);
+  const soloNuestra: string[] = [], soloNinjo: string[][] = [];
+  convs.forEach((c) => {
+    const ms = (c.messages || []).filter((m) => m.sent_at && m.status !== "FAILED" && m.type !== "COMMENT").sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
+    const of = ms.find((m) => m.direction === "OUTBOUND" && OFERTA.test(sinAcentosTxt(m.content || "")));
+    if (of && !final.has(c.contact_id) && soloNuestra.length < 25) soloNuestra.push(limpiar(of.content || ""));
+    if (!of && final.has(c.contact_id) && soloNinjo.length < 15) soloNinjo.push(ms.filter((m) => m.direction === "OUTBOUND").slice(-4).map((m) => limpiar(m.content || "")));
+  });
+  return { conversaciones: convs.length, marca_ninjo: final.size, soloNuestra, soloNinjo };
+}

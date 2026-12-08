@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cronCorrecto } from "../../../_panel/auth";
 import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
-import { estudioAperturas } from "../../../_panel/sincronizar";
+import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
 
@@ -18,6 +18,9 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._ofertas) {
+    try { return NextResponse.json(await revisarOfertas(Number(q._ofertas) || 30)); } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
   if (q._accs) {
     try { return NextResponse.json(await accionesRecientes(Number(q._accs) || 7)); } catch (e) { return NextResponse.json({ error: String(e) }); }
