@@ -1,7 +1,7 @@
 // Lee Ninjo y guarda en el almacén del panel. Lo usan el cron diario, el botón "Actualizar" y la apertura del panel.
 import { AGENTE, enParalelo, ninjo, ninjoHerramienta, ninjoHerramientaTextos } from "./ninjo";
 import { guardar, leer, marcarSync } from "./store";
-import { anunciosMeta, competenciaMeta, creativosMeta, instagramMeta, metaListo, type Creativo } from "./meta";
+import { anunciosMeta, competenciaMeta, creativosMeta, instagramMeta, metaListo, seguidoresDetalle, type Creativo } from "./meta";
 import { hotmartListo, stripeListo, type Venta, ventasHotmart, ventasStripe } from "./ventas";
 
 const fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -104,6 +104,9 @@ function tipoApertura(texto: string): "b" | "s" | "o" | "h" | null {
   if (n.includes("reaccionado a mi historia")) return "h";
   return null;
 }
+
+// Oferta de llamada (propuesta de calendario): el setter propone la asesoría/llamada o pide correo y teléfono para la invitación.
+const OFERTA = /asesoria personalizada|tener una (reunion|llamada|videollamada|asesoria)|hacer una (llamada|videollamada|reunion)|(dime|pasame|dame|mandame|enviame) tu (correo|email|mail)|correo y telefono|telefono y correo|(mando|envio) (ahora )?la invitacion|para (crear|enviarte|mandarte) la invitacion|que disponibilidad tienes|reservar (tu|una) (llamada|plaza)|calendly|leadconnector|widget\/booking/;
 
 function clasificar(c: Conversacion) {
   const msgs = (c.messages || []).slice().sort((a, b) => String(a.sent_at || "").localeCompare(String(b.sent_at || "")));
@@ -320,6 +323,30 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
     }
   });
 
+  // KPIs por evento (día en que ocurre, no día de entrada): primera conversación de ida y vuelta y primera oferta de llamada.
+  const primConv = new Map<string, string>(), primOferta = new Map<string, string>(), primDatos = new Map<string, string>();
+  convs.forEach((c) => {
+    if (!clasificar(c)) return;
+    const ms = (c.messages || []).filter((m) => m.sent_at && m.status !== "FAILED" && m.type !== "COMMENT").sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
+    let salida = false; let conv = ""; let oferta = ""; let dat = "";
+    for (const m of ms) {
+      const t = String(m.sent_at);
+      if (m.direction === "OUTBOUND") { salida = true; if (!oferta && OFERTA.test(sinAcentosTxt(m.content || ""))) oferta = t; }
+      else if (m.direction === "INBOUND") {
+        if (salida && !conv) conv = t;
+        if (!dat && oferta && /@[a-z0-9-]+\.|\[correo\]|(\+?\d[\d\s]{8,})/i.test(String(m.content || ""))) dat = t;
+      }
+    }
+    const pon = (mapa: Map<string, string>, t: string) => { if (t && (!mapa.get(c.contact_id) || t < String(mapa.get(c.contact_id)))) mapa.set(c.contact_id, t); };
+    pon(primConv, conv); pon(primOferta, oferta); pon(primDatos, dat);
+  });
+  const sumarEvento = (mapa: Map<string, string>, k: string) => mapa.forEach((t) => { const e = embudo[diaMadrid(t)]; if (e) e[k] = ((e[k] as number) || 0) + 1; });
+  Object.values(embudo).forEach((e) => { e.k_conv = 0; e.k_ofertas = 0; e.k_datos = 0; });
+  sumarEvento(primConv, "k_conv"); sumarEvento(primOferta, "k_ofertas"); sumarEvento(primDatos, "k_datos");
+  const ofertasSinFlag = Array.from(primOferta.keys()).filter((id) => !final.has(id)).length;
+  const contactosConv = new Set(Array.from(convs.values()).map((c) => c.contact_id));
+  const flagSinOferta = Array.from(final).filter((id) => contactosConv.has(id) && !primOferta.has(id)).length;
+
   // Mensajes de apertura enviados cada día (estén o no al principio de la conversación) y si respondieron después.
   convs.forEach((c) => {
     const msgs = (c.messages || []).slice().sort((a, b) => String(a.sent_at || "").localeCompare(String(b.sent_at || "")));
@@ -356,7 +383,8 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
   await guardar("contenido", contGuardado); await marcarSync("contenido");
   const sumaAp = (k: string) => Object.values(embudo).reduce((t, d) => t + (Number(d[k]) || 0), 0);
   return { bienvenidas: sumaAp("ap_b"), bienvenidas_resp: sumaAp("ap_b_resp"), seguidoras: sumaAp("ap_s"), seguidoras_resp: sumaAp("ap_s_resp"),
-    conversaciones: convs.size, total_count: p1.total_count, excluidas: p1.excluded_by_has_agent ?? "—", final: final.size, datos: datos.size, desde, hasta };
+    conversaciones: convs.size, total_count: p1.total_count, excluidas: p1.excluded_by_has_agent ?? "—", final: final.size, datos: datos.size, desde, hasta,
+    ofertas: primOferta.size, ofertas_sin_marca_ninjo: ofertasSinFlag, marca_ninjo_sin_oferta_detectada: flagSinOferta };
 }
 
 // ---------- Ventas (Hotmart y Stripe) ----------
@@ -402,7 +430,15 @@ export async function syncMeta(historico = false): Promise<Record<string, unknow
     const pubs = await leer<{ id?: string }[]>("publicaciones", []);
     const ig = await instagramMeta(pubs.map((p) => p.id || "").filter(Boolean));
     const previo = await leer<{ seguidores_dia?: Record<string, number> }>("instagram", {});
-    await guardar("instagram", { ...ig, seguidores_dia: { ...(previo.seguidores_dia || {}), ...ig.seguidores_dia }, leido: new Date().toISOString() });
+    let altas: Record<string, number> = {}, bajas: Record<string, number> = {};
+    try {
+      const det = await seguidoresDetalle(historico ? 28 : 7);
+      det.forEach((d) => { if (typeof d.follows === "number") altas[d.dia] = d.follows; if (typeof d.unfollows === "number") bajas[d.dia] = d.unfollows; });
+    } catch (e) { res.bajas_error = e instanceof Error ? e.message : String(e); }
+    const prev2 = previo as { altas_dia?: Record<string, number>; bajas_dia?: Record<string, number> };
+    altas = { ...(prev2.altas_dia || {}), ...altas }; bajas = { ...(prev2.bajas_dia || {}), ...bajas };
+    await guardar("instagram", { ...ig, seguidores_dia: { ...(previo.seguidores_dia || {}), ...ig.seguidores_dia }, altas_dia: altas, bajas_dia: bajas, leido: new Date().toISOString() });
+    res.bajas_dias = Object.keys(bajas).length;
     res.instagram_dias = Object.keys(ig.seguidores_dia).length;
     res.instagram_medios = Object.values(ig.medios).filter((m) => Object.keys(m).length).length;
     res.metricas_ejemplo = Object.keys(Object.values(ig.medios).find((m) => Object.keys(m).length) || {}).join(",");

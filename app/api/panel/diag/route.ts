@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cronCorrecto } from "../../../_panel/auth";
 import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
 import { estudioAperturas } from "../../../_panel/sincronizar";
-import { seguidoresDetalle } from "../../../_panel/meta";
+import { seguidoresDetalle, accionesRecientes } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
@@ -18,6 +18,9 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._accs) {
+    try { return NextResponse.json(await accionesRecientes(Number(q._accs) || 7)); } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
   if (q._seg) {
     // Seguidores reales por día: foto diaria del total, altas/bajas de Instagram, seguidores de anuncios y bienvenidas de Ninjo.

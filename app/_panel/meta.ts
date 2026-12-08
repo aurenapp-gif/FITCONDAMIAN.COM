@@ -21,7 +21,7 @@ async function graph<T>(ruta: string, params: Record<string, string> = {}): Prom
 }
 
 type Accion = { action_type: string; value: string };
-export type FilaAnuncio = { fecha: string; campana: string; conjunto: string; anuncio: string; anuncio_id: string; gasto: number; impresiones: number; alcance: number; clics: number; conversaciones: number; seguidores: number; visitas_perfil: number };
+export type FilaAnuncio = { fecha: string; campana: string; conjunto: string; anuncio: string; anuncio_id: string; gasto: number; impresiones: number; alcance: number; clics: number; conversaciones: number; seguidores: number; visitas_perfil: number; objetivo?: string };
 
 export async function anunciosMeta(desde: string, hasta: string): Promise<FilaAnuncio[]> {
   if (!cuenta()) throw new Error("Falta META_AD_ACCOUNT_ID");
@@ -29,7 +29,7 @@ export async function anunciosMeta(desde: string, hasta: string): Promise<FilaAn
   const ruta = `act_${cuenta()}/insights`;
   const params: Record<string, string> = {
     level: "ad", time_increment: "1", limit: "500",
-    fields: "date_start,campaign_name,adset_name,ad_name,ad_id,spend,impressions,reach,clicks,actions",
+    fields: "date_start,campaign_name,adset_name,ad_name,ad_id,objective,spend,impressions,reach,clicks,actions",
     time_range: JSON.stringify({ since: desde, until: hasta }),
   };
   // Se pagina con el cursor "after" y la misma versión de la API (el enlace "next" de Meta apunta a una versión antigua).
@@ -44,6 +44,7 @@ export async function anunciosMeta(desde: string, hasta: string): Promise<FilaAn
         conversaciones: acc(/messaging_conversation_started/),
         seguidores: acc(/(^|\.)(follow|like)$|instagram_profile_follow|page_like/),
         visitas_perfil: acc(/profile_visit|instagram_profile_visit/),
+        objetivo: d.objective || undefined,
       });
     }
     despues = r.paging?.next ? r.paging?.cursors?.after || "" : "";
@@ -166,4 +167,11 @@ export async function seguidoresDetalle(dias: number): Promise<{ dia: string; nu
     out.push(fila);
   }
   return out;
+}
+
+// Diagnóstico: tipos de acción por campaña en los últimos días (para saber qué cuenta Meta como seguidor o conversación).
+export async function accionesRecientes(dias: number) {
+  const hasta = new Date().toISOString().slice(0, 10), desde = new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
+  const r = await graph<{ data: (Record<string, string> & { actions?: Accion[] })[] }>(`act_${cuenta()}/insights`, { level: "campaign", fields: "campaign_name,objective,spend,actions", time_range: JSON.stringify({ since: desde, until: hasta }), limit: "50" });
+  return (r.data || []).map((d) => ({ campana: d.campaign_name, objetivo: d.objective, gasto: d.spend, acciones: Object.fromEntries((d.actions || []).map((a) => [a.action_type, a.value])) }));
 }
