@@ -1,7 +1,7 @@
 // Lee Ninjo y guarda en el almacén del panel. Lo usan el cron diario, el botón "Actualizar" y la apertura del panel.
 import { AGENTE, enParalelo, ninjo, ninjoHerramienta, ninjoHerramientaTextos } from "./ninjo";
-import { guardar, leer, marcarSync } from "./store";
-import { anunciosMeta, competenciaMeta, creativosMeta, instagramMeta, metaListo, seguidoresDetalle, type Creativo } from "./meta";
+import { guardar, guardarImagen, leer, marcarSync } from "./store";
+import { anunciosMeta, competenciaMeta, creativosMeta, historiasMeta, instagramMeta, metaListo, seguidoresDetalle, type Creativo, type Historia } from "./meta";
 import { hotmartListo, stripeListo, type Venta, ventasHotmart, ventasStripe } from "./ventas";
 
 const fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -475,11 +475,40 @@ export async function syncMeta(historico = false): Promise<Record<string, unknow
 }
 
 // ---------- Ejecución con registro ----------
+// ---------- Historias de Instagram ----------
+// Instagram solo da las métricas mientras la historia está publicada (24 h): se leen cada hora y se guarda la última lectura.
+export type HistoriaGuardada = Omit<Historia, "imagen"> & { img?: boolean; leida: string; lecturas: number };
+export async function syncHistorias(): Promise<Record<string, number | string>> {
+  if (!metaListo()) return { omitido: "Meta no conectado" };
+  const { historias, avisos } = await historiasMeta();
+  const guardadas = await leer<Record<string, HistoriaGuardada>>("historias", {});
+  const ahora = new Date().toISOString();
+  let imagenes = 0;
+  for (const h of historias) {
+    const prev = guardadas[h.id];
+    const m: Record<string, number> = { ...(prev?.m || {}) };
+    Object.entries(h.m).forEach(([k, v]) => { m[k] = Math.max(m[k] || 0, v); });
+    const nav: Record<string, number> = { ...(prev?.nav || {}) };
+    Object.entries(h.nav || {}).forEach(([k, v]) => { nav[k] = Math.max(nav[k] || 0, v); });
+    let img = prev?.img;
+    if (!img && h.imagen) {
+      try { const r = await fetch(h.imagen); if (r.ok) { await guardarImagen(`historia-${h.id}.jpg`, await r.arrayBuffer(), r.headers.get("content-type") || "image/jpeg"); img = true; imagenes++; } } catch { /* sin miniatura */ }
+    }
+    const { imagen: _i, ...resto } = h; void _i;
+    guardadas[h.id] = { ...resto, m, nav, img, leida: ahora, lecturas: (prev?.lecturas || 0) + 1 };
+  }
+  const limite = new Date(Date.now() - 400 * 864e5).toISOString();
+  Object.keys(guardadas).forEach((k) => { if (guardadas[k].fecha < limite) delete guardadas[k]; });
+  if (historias.length) { await guardar("historias", guardadas); await marcarSync("historias"); }
+  return { activas: historias.length, guardadas: Object.keys(guardadas).length, imagenes, ...(avisos.length ? { avisos: avisos.slice(0, 3).join(" | ") } : {}) };
+}
+
 export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, historico = false): Promise<Record<string, unknown>> {
   const informe: Record<string, unknown> = { via, inicio: new Date().toISOString() };
   try {
     informe.rapida = await syncRapida();
     try { informe.meta = await syncMeta(historico); } catch (e) { informe.meta = { error: e instanceof Error ? e.message : String(e) }; }
+    try { informe.historias = await syncHistorias(); } catch (e) { informe.historias = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.ventas = await syncVentas(); } catch (e) { informe.ventas = { error: e instanceof Error ? e.message : String(e) }; }
     if (completo) informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo)));
     informe.ok = true;

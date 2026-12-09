@@ -21,7 +21,7 @@ export default async function Panel() {
       await Promise.race([ejecutar("apertura", false).catch(() => null), new Promise((r) => setTimeout(r, 12000))]);
     }
   }
-  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos] = await Promise.all([
+  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias] = await Promise.all([
     leer<Datos["embudo"]>("embudo", {}),
     leer<Datos["contenido"]>("contenido", {}),
     leer<Datos["seguidores"]>("seguidores", {}),
@@ -46,6 +46,7 @@ export default async function Panel() {
     leer<Datos["tareasHechas"]>("tareas_hechas", {}),
     leer<Datos["recorridos"]>("recorridos", {}),
     leer<Datos["creativos"]>("creativos", {}),
+    leer<Datos["historias"]>("historias", {}),
   ]);
   // Los anuncios de hace más de 120 días se agrupan por día y campaña para no cargar el navegador con miles de filas.
   if (anuncios?.filas?.length) {
@@ -65,7 +66,7 @@ export default async function Panel() {
     <PanelClient
       almacen={listo}
       conexiones={{ ninjo: conNinjo, ultimoError: ultimo && !ultimo.ok ? ultimo.error || "error" : null, meta: metaListo(), stripe: stripeListo(), hotmart: hotmartListo() }}
-      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos }}
+      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias }}
     />
   );
 }

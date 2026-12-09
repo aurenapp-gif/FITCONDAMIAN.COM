@@ -49,7 +49,9 @@ export type Datos = {
   recorridos: Record<string, { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean;
     dolor?: string; objetivo?: string; resumen?: string; interes?: string; dice?: string; tema?: string; temaFuente?: string }>;
   creativos: { anuncios?: Record<string, { titulo?: string; texto?: string }> };
+  historias: Record<string, HistoriaIG>;
 };
+type HistoriaIG = { id: string; fecha: string; tipo: string; enlace?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number>; img?: boolean; leida: string; lecturas: number };
 // Temas de contenido (los mismos que usa el servidor para clasificar lo que dice cada persona).
 const TEMAS_CONTENIDO: [string, RegExp][] = [
   ["Turnos", /turno|noche|rotativ|cuadrante|horario/], ["Cansancio y energía", /cansad|energia|agotad|sin fuerza/],
@@ -141,6 +143,7 @@ const PESTANAS = [
   ["gastos", "Gastos y beneficio"],
   ["ventas", "Llamadas y ventas"],
   ["contenido", "Contenido"],
+  ["historias", "Historias"],
   ["fuentes", "Orígenes y conexiones"],
 ] as const;
 type Pestana = (typeof PESTANAS)[number][0];
@@ -150,7 +153,7 @@ const ICONOS: Record<string, string> = {
   resumen: "M3 12l9-8 9 8M5 10v10h14V10", kpis: "M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", recorrido: "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 17h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
   estudio: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z", embudo: "M3 4h18l-7 9v6l-4 2v-8z", captacion: "M4 20v-1a5 5 0 0 1 10 0v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 11l2 2 4-4",
   anuncios: "M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 9a4 4 0 0 1 0 6", gastos: "M3 7h18v12H3zM3 11h18M7 15h3", ventas: "M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2",
-  contenido: "M4 5h16v14H4zM10 9l5 3-5 3z", fuentes: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  contenido: "M4 5h16v14H4zM10 9l5 3-5 3z", historias: "M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M15 3.5a9 9 0 0 1 5.5 5.5", fuentes: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
 };
 function Icono({ k }: { k: string }) {
   return <svg className="pn-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONOS[k] || ICONOS.resumen} /></svg>;
@@ -458,6 +461,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
 
   // ---------- KPIs diarios (misma estructura que la hoja «KPIs Funnel Instagram») ----------
   const [mesKpi, setMesKpi] = useState(hoy.slice(0, 7));
+  const [ordenHist, setOrdenHist] = useState<"tasa" | "respuestas" | "vistas" | "fecha">("tasa");
   const [avisoKpi, setAvisoKpi] = useState("");
   const kpiDias = useMemo(() => {
     const diaDe = (iso: string) => { const t = new Date(iso); return Number.isNaN(t.getTime()) ? String(iso).slice(0, 10) : fmtDia.format(t); };
@@ -1564,6 +1568,108 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             <p className="pn-sub">Solo aparecen las personas con conversación en Ninjo (bienvenida, mensaje a seguidora, historia, comentario o mensaje suyo); las seguidoras a las que nadie escribió no tienen recorrido. La compra se marca en la llamada o se detecta sola cuando el correo coincide con Hotmart o Stripe.</p>
           </Seccion>
         )}
+
+        {pestana === "historias" && (() => {
+          const diaH = (iso: string) => fmtDia.format(new Date(iso));
+          const horaH = (iso: string) => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+          const todas = Object.values(datos.historias || {}).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+          const lista = todas.filter((h) => diaH(h.fecha) >= desde);
+          const vistas = (h: HistoriaIG) => h.m.views || 0, alcance = (h: HistoriaIG) => h.m.reach || 0, resp = (h: HistoriaIG) => h.m.replies || 0;
+          const salidas = (h: HistoriaIG) => h.nav?.tap_exit || 0;
+          const tasa = (h: HistoriaIG) => (alcance(h) ? resp(h) / alcance(h) : 0);
+          const enCurso = (h: HistoriaIG) => Date.now() - new Date(h.fecha).getTime() < 24 * 3600e3;
+          const tot = lista.reduce((t, h) => ({ v: t.v + vistas(h), a: t.a + alcance(h), r: t.r + resp(h), s: t.s + salidas(h), c: t.c + (h.m.shares || 0), f: t.f + (h.m.follows || 0), p: t.p + (h.m.profile_visits || 0) }), { v: 0, a: 0, r: 0, s: 0, c: 0, f: 0, p: 0 });
+          const orden = [...lista].sort((a, b) => ordenHist === "fecha" ? (a.fecha < b.fecha ? 1 : -1) : ordenHist === "vistas" ? vistas(b) - vistas(a) : ordenHist === "respuestas" ? resp(b) - resp(a) || vistas(b) - vistas(a) : tasa(b) - tasa(a) || resp(b) - resp(a));
+          // Secuencias por día: cuánta gente llega a la última historia respecto a la primera.
+          const porDia = new Map<string, HistoriaIG[]>();
+          lista.forEach((h) => { const d = diaH(h.fecha); porDia.set(d, [...(porDia.get(d) || []), h]); });
+          const dias = Array.from(porDia.entries()).sort((a, b) => (a[0] < b[0] ? 1 : -1));
+          // Por hora de publicación y por tipo.
+          const grupo = (clave: (h: HistoriaIG) => string) => {
+            const m = new Map<string, { n: number; v: number; a: number; r: number }>();
+            lista.forEach((h) => { const k = clave(h); const x = m.get(k) || { n: 0, v: 0, a: 0, r: 0 }; x.n++; x.v += vistas(h); x.a += alcance(h); x.r += resp(h); m.set(k, x); });
+            return Array.from(m.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+          };
+          const porFranja = grupo((h) => franjaHora(`0000-00-00T${horaH(h.fecha)}`));
+          const porTipo = grupo((h) => (h.tipo === "VIDEO" ? "Vídeo" : "Imagen"));
+          const p1 = (a: number, b: number) => (b ? `${(Math.round((1000 * a) / b) / 10).toLocaleString("es-ES")}%` : "—");
+          return (
+            <>
+              <div className="pn-kpis">
+                <Kpi destacado etiqueta="Historias" valor={int(lista.length)} pie={`${int(dias.length)} días con historias · ${nombrePeriodo}`} />
+                <Kpi etiqueta="Visualizaciones medias" valor={int(lista.length ? tot.v / lista.length : null)} pie={`alcance medio ${int(lista.length ? tot.a / lista.length : null)} personas`} />
+                <Kpi etiqueta="Respuestas" valor={int(tot.r)} pie={`${p1(tot.r, tot.a)} de quien las ve responde`} />
+                <Kpi etiqueta="Salen de las historias" valor={p1(tot.s, tot.v)} pie="toques para salir ÷ visualizaciones" />
+                <Kpi etiqueta="Desde historias" valor={int(tot.p)} pie={`visitas al perfil · ${int(tot.f)} seguidores · ${int(tot.c)} compartidas`} />
+              </div>
+              {!todas.length ? (
+                <Seccion titulo="Empezando a guardar tus historias" sub="Instagram solo da las métricas de una historia mientras está publicada (24 horas), así que el panel las lee cada hora y las guarda. Las historias anteriores a hoy no se pueden recuperar.">
+                  <p className="pn-sub">En cuanto haya historias guardadas aparecerán aquí, ordenadas por las que mejor funcionan.</p>
+                </Seccion>
+              ) : (
+                <>
+                  <Seccion titulo="Qué historias funcionan mejor" sub="«% respuesta» = respuestas ÷ personas que la vieron (alcance). Las historias de menos de 24 h siguen sumando: el panel las actualiza cada hora."
+                    accion={<select className="pn-motivo" value={ordenHist} aria-label="Ordenar historias" onChange={(e) => setOrdenHist(e.target.value as typeof ordenHist)}>
+                      <option value="tasa">Por % de respuesta</option><option value="respuestas">Por respuestas</option><option value="vistas">Por visualizaciones</option><option value="fecha">Más recientes</option>
+                    </select>}>
+                    <div className="pn-tablewrap">
+                      <table className="pn-table pn-hist-tabla">
+                        <thead><tr><th>Historia</th><th>Publicada</th><th className="r">Visualizaciones</th><th className="r">Alcance</th><th className="r">Respuestas</th><th className="r">% respuesta</th><th className="r">Compartida</th><th className="r">Visitas perfil</th><th className="r">Seguidores</th><th className="r">% salen</th></tr></thead>
+                        <tbody>
+                          {orden.slice(0, 200).map((h) => (
+                            <tr key={h.id}>
+                              <td className="pn-hist-celda">
+                                <a href={h.enlace || "#"} target="_blank" rel="noopener noreferrer" className="pn-hist-mini" aria-label="Abrir la historia en Instagram">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  {h.img ? <img src={`/api/panel/historia-img?id=${h.id}`} alt="" loading="lazy" /> : <span>{h.tipo === "VIDEO" ? "▶" : "▢"}</span>}
+                                </a>
+                                <small>{h.texto ? h.texto.slice(0, 70) : h.tipo === "VIDEO" ? "Vídeo" : "Imagen"}</small>
+                              </td>
+                              <td>{dia(diaH(h.fecha))} · {horaH(h.fecha)}{enCurso(h) && <span className="pn-vivo">en curso</span>}</td>
+                              <td className="r">{int(vistas(h))}</td><td className="r">{int(alcance(h))}</td><td className="r"><b>{int(resp(h))}</b></td><td className="r">{p1(resp(h), alcance(h))}</td>
+                              <td className="r">{int(h.m.shares || 0)}</td><td className="r">{int(h.m.profile_visits || 0)}</td><td className="r">{int(h.m.follows || 0)}</td><td className="r">{p1(salidas(h), vistas(h))}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Seccion>
+                  <Seccion titulo="Secuencias por día" sub="Cuánta gente aguanta hasta la última historia del día. Si la retención cae mucho a partir de una historia, esa es la que hace que se vayan.">
+                    <div className="pn-tablewrap">
+                      <table className="pn-table">
+                        <thead><tr><th>Día</th><th className="r">Historias</th><th className="r">Vistas 1ª</th><th className="r">Vistas última</th><th className="r">Retención</th><th className="r">Respuestas</th><th>Dónde se van más</th></tr></thead>
+                        <tbody>
+                          {dias.map(([d, hs]) => {
+                            const peor = hs.length > 1 ? hs.slice(0, -1).map((h, i) => ({ i, caida: vistas(h) ? 1 - vistas(hs[i + 1]) / vistas(h) : 0 })).sort((a, b) => b.caida - a.caida)[0] : null;
+                            return (
+                              <tr key={d}>
+                                <td>{dia(d)}</td><td className="r">{hs.length}</td><td className="r">{int(vistas(hs[0]))}</td><td className="r">{int(vistas(hs[hs.length - 1]))}</td>
+                                <td className="r">{p1(vistas(hs[hs.length - 1]), vistas(hs[0]))}</td><td className="r">{int(hs.reduce((t, h) => t + resp(h), 0))}</td>
+                                <td>{peor && peor.caida > 0 ? `tras la ${peor.i + 1}ª (${horaH(hs[peor.i].fecha)}): −${Math.round(peor.caida * 100)}%` : "—"}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Seccion>
+                  <Seccion titulo="Por hora de publicación y por tipo" sub="Medias por historia. Con pocas historias en una franja, tómalo como orientativo.">
+                    <div className="pn-tablewrap">
+                      <table className="pn-table">
+                        <thead><tr><th>Grupo</th><th className="r">Historias</th><th className="r">Visualizaciones medias</th><th className="r">Respuestas</th><th className="r">% respuesta</th></tr></thead>
+                        <tbody>
+                          {[...porFranja.map(([k, x]) => [`${k} h`, x] as const), ...porTipo.map(([k, x]) => [k, x] as const)].map(([k, x]) => (
+                            <tr key={k}><td>{k}</td><td className="r">{x.n}</td><td className="r">{int(x.v / x.n)}</td><td className="r">{int(x.r)}</td><td className="r">{p1(x.r, x.a)}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Seccion>
+                </>
+              )}
+            </>
+          );
+        })()}
 
         {pestana === "kpis" && (() => {
           const [y, mo] = mesKpi.split("-").map(Number);
