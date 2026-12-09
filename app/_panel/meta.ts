@@ -175,3 +175,25 @@ export async function accionesRecientes(dias: number) {
   const r = await graph<{ data: (Record<string, string> & { actions?: Accion[] })[] }>(`act_${cuenta()}/insights`, { level: "campaign", fields: "campaign_name,objective,spend,actions", time_range: JSON.stringify({ since: desde, until: hasta }), limit: "50" });
   return (r.data || []).map((d) => ({ campana: d.campaign_name, objetivo: d.objective, gasto: d.spend, acciones: Object.fromEntries((d.actions || []).map((a) => [a.action_type, a.value])) }));
 }
+
+// Historias activas (últimas 24 h) con sus métricas. Instagram solo las da mientras la historia está publicada.
+export type Historia = { id: string; fecha: string; tipo: string; enlace?: string; imagen?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number> };
+export async function historiasMeta(): Promise<{ historias: Historia[]; avisos: string[] }> {
+  const ig = await idInstagram();
+  const avisos: string[] = [];
+  const r = await graph<{ data: { id: string; media_type: string; media_url?: string; thumbnail_url?: string; permalink?: string; timestamp: string; caption?: string }[] }>(`${ig}/stories`, { fields: "id,media_type,media_url,thumbnail_url,permalink,timestamp,caption", limit: "100" });
+  const historias: Historia[] = [];
+  for (const s of r.data || []) {
+    const h: Historia = { id: s.id, fecha: s.timestamp, tipo: s.media_type, enlace: s.permalink, imagen: s.thumbnail_url || s.media_url, texto: s.caption, m: {} };
+    try {
+      const x = await graph<{ data: { name: string; values?: { value: number }[]; total_value?: { value: number } }[] }>(`${s.id}/insights`, { metric: "reach,views,replies,shares,follows,profile_visits,total_interactions" });
+      for (const d of x.data || []) h.m[d.name] = Number(d.total_value?.value ?? d.values?.[0]?.value ?? 0);
+    } catch (e) { avisos.push(`${s.id}: ${e instanceof Error ? e.message : e}`); }
+    try {
+      const n = await graph<{ data: { total_value?: { breakdowns?: { results?: { dimension_values: string[]; value: number }[] }[] } }[] }>(`${s.id}/insights`, { metric: "navigation", breakdown: "story_navigation_action_type" });
+      h.nav = Object.fromEntries((n.data?.[0]?.total_value?.breakdowns?.[0]?.results || []).map((z) => [z.dimension_values[0], z.value]));
+    } catch (e) { avisos.push(`nav ${s.id}: ${e instanceof Error ? e.message : e}`); }
+    historias.push(h);
+  }
+  return { historias, avisos };
+}

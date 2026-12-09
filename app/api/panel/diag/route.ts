@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cronCorrecto } from "../../../_panel/auth";
 import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
 import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
-import { seguidoresDetalle, accionesRecientes } from "../../../_panel/meta";
+import { seguidoresDetalle, accionesRecientes, historiasMeta } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
@@ -18,6 +18,19 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._historias) {
+    let ig: unknown; try { ig = await historiasMeta(); } catch (e) { ig = { error: String(e) }; }
+    // Cómo llegan a Ninjo las respuestas a historias: tipos y campos de los mensajes entrantes (sin texto).
+    const desde = new Date(Date.now() - 3 * 864e5).toISOString();
+    type M = Record<string, unknown> & { direction?: string; type?: string };
+    const p = await ninjoHerramienta<{ conversations: { messages?: M[] }[] }>("search_conversations", { has_agent: "any", channel: "INSTAGRAM", sort_by: "last_message_at", limit: 100, last_message_after: desde, page: 1 });
+    const tipos: Record<string, number> = {}; const ejemplos: string[] = [];
+    for (const c of p.conversations || []) for (const m of c.messages || []) {
+      const k = `${m.direction}|${m.type}`; tipos[k] = (tipos[k] || 0) + 1;
+      if (/story|histor/i.test(JSON.stringify(m)) && ejemplos.length < 8) ejemplos.push(JSON.stringify(Object.fromEntries(Object.entries(m).map(([kk, vv]) => [kk, kk === "content" ? String(vv).slice(0, 60) : vv]))).slice(0, 400));
+    }
+    return NextResponse.json({ ig, tipos, ejemplos });
   }
   if (q._ofertas) {
     try { return NextResponse.json(await revisarOfertas(Number(q._ofertas) || 30)); } catch (e) { return NextResponse.json({ error: String(e) }); }
