@@ -477,7 +477,7 @@ export async function syncMeta(historico = false): Promise<Record<string, unknow
 // ---------- Ejecución con registro ----------
 // ---------- Historias de Instagram ----------
 // Instagram solo da las métricas mientras la historia está publicada (24 h): se leen cada hora y se guarda la última lectura.
-export type HistoriaGuardada = Omit<Historia, "imagen"> & { img?: boolean; leida: string; lecturas: number };
+export type HistoriaGuardada = Omit<Historia, "imagen" | "video"> & { img?: boolean; vid?: boolean; leida: string; lecturas: number };
 export async function syncHistorias(): Promise<Record<string, number | string>> {
   if (!metaListo()) return { omitido: "Meta no conectado" };
   const { historias, avisos } = await historiasMeta();
@@ -494,8 +494,13 @@ export async function syncHistorias(): Promise<Record<string, number | string>> 
     if (!img && h.imagen) {
       try { const r = await fetch(h.imagen); if (r.ok) { await guardarImagen(`historia-${h.id}.jpg`, await r.arrayBuffer(), r.headers.get("content-type") || "image/jpeg"); img = true; imagenes++; } } catch { /* sin miniatura */ }
     }
-    const { imagen: _i, ...resto } = h; void _i;
-    guardadas[h.id] = { ...resto, m, nav, img, leida: ahora, lecturas: (prev?.lecturas || 0) + 1 };
+    // El vídeo completo se guarda una vez (para analizar después qué se dice en las historias que mejor funcionan).
+    let vid = prev?.vid;
+    if (!vid && h.video) {
+      try { const r = await fetch(h.video); if (r.ok) { await guardarImagen(`historia-${h.id}.mp4`, await r.arrayBuffer(), "video/mp4"); vid = true; } } catch { /* sin vídeo */ }
+    }
+    const { imagen: _i, video: _v, ...resto } = h; void _i; void _v;
+    guardadas[h.id] = { ...resto, m, nav, img, vid, leida: ahora, lecturas: (prev?.lecturas || 0) + 1 };
   }
   const limite = new Date(Date.now() - 400 * 864e5).toISOString();
   Object.keys(guardadas).forEach((k) => { if (guardadas[k].fecha < limite) delete guardadas[k]; });

@@ -177,14 +177,14 @@ export async function accionesRecientes(dias: number) {
 }
 
 // Historias activas (últimas 24 h) con sus métricas. Instagram solo las da mientras la historia está publicada.
-export type Historia = { id: string; fecha: string; tipo: string; enlace?: string; imagen?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number> };
+export type Historia = { id: string; fecha: string; tipo: string; enlace?: string; imagen?: string; video?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number> };
 export async function historiasMeta(): Promise<{ historias: Historia[]; avisos: string[] }> {
   const ig = await idInstagram();
   const avisos: string[] = [];
   const r = await graph<{ data: { id: string; media_type: string; media_url?: string; thumbnail_url?: string; permalink?: string; timestamp: string; caption?: string }[] }>(`${ig}/stories`, { fields: "id,media_type,media_url,thumbnail_url,permalink,timestamp,caption", limit: "100" });
   const historias: Historia[] = [];
   for (const s of r.data || []) {
-    const h: Historia = { id: s.id, fecha: s.timestamp, tipo: s.media_type, enlace: s.permalink, imagen: s.thumbnail_url || s.media_url, texto: s.caption, m: {} };
+    const h: Historia = { id: s.id, fecha: s.timestamp, tipo: s.media_type, enlace: s.permalink, imagen: s.thumbnail_url || s.media_url, video: s.media_type === "VIDEO" ? s.media_url : undefined, texto: s.caption, m: {} };
     try {
       const x = await graph<{ data: { name: string; values?: { value: number }[]; total_value?: { value: number } }[] }>(`${s.id}/insights`, { metric: "reach,views,replies,shares,follows,profile_visits,total_interactions" });
       for (const d of x.data || []) h.m[d.name] = Number(d.total_value?.value ?? d.values?.[0]?.value ?? 0);
