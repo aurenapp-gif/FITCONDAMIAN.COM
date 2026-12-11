@@ -94,6 +94,8 @@
     ".fcdv .go{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin-top:16px;width:100%;border-radius:99px;padding:15px 18px;font-weight:700;font-size:16px;text-decoration:none;color:var(--ink);background:linear-gradient(180deg,#FFFFFF,var(--rosa));border:1px solid rgba(255,255,255,.6);box-shadow:0 0 0 4px rgba(255,207,253,.12),0 14px 34px rgba(255,207,253,.25);transition:transform .15s}",
     ".fcdv .go:active{transform:scale(.98)}",
     ".fcdv .wa .fine{font-size:12px;color:var(--mu);margin-top:10px}",
+    ".fcdv .wa .next{display:flex;gap:10px;align-items:flex-start;text-align:left;margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,247,210,.1);font-size:13.5px;line-height:1.5;color:var(--beige)}",
+    ".fcdv .wa .next span{flex:0 0 auto;font-size:15px}",
     ".fcdv .wa.open{animation:fcdv-pop .7s ease;border-color:rgba(255,207,253,.45)}",
     "@keyframes fcdv-pop{0%{transform:scale(.97);opacity:.6}60%{transform:scale(1.01)}100%{transform:none;opacity:1}}",
     /* prueba social */
@@ -133,7 +135,7 @@
       '<p class="sub">' + v.sub + "</p>" +
       '<div class="vid"><iframe src="' + VIMEO_SRC + '" title="Vídeo Método RHS" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>' +
       '<div class="pr" aria-live="polite"><div class="tt"><span><b class="pct">0 %</b> visto</span><span class="rest">Mira el vídeo completo para hablar conmigo</span></div><div class="bar"><i></i></div></div>' +
-      '<section class="wa" id="whatsapp" aria-labelledby="fcdv-wa"><h2 id="fcdv-wa">Hablemos por WhatsApp</h2><p class="nt">Vemos tu situación en detalle y cómo podríamos solucionarlo</p><div class="slot"></div></section>' +
+      '<section class="wa" id="whatsapp" aria-labelledby="fcdv-wa"><h2 id="fcdv-wa">Hablemos por WhatsApp</h2><p class="nt">Vemos tu situación en detalle y cómo podríamos solucionarlo</p><div class="slot"></div><p class="next"><span aria-hidden="true">📞</span>Si todo encaja con el programa, tendremos una llamada para ver en detalle cómo podremos solucionarlo.</p></section>' +
       '<div class="proof"><span class="av" aria-hidden="true"><img src="' + BASE + '/avatar-1.jpg?v=2" alt=""><img src="' + BASE + '/avatar-2.jpg?v=2" alt=""><img src="' + BASE + '/avatar-3.jpg?v=2" alt=""></span>' +
       '<span class="tx"><span class="st" aria-label="5 estrellas">★★★★★</span><b>+1.000 mujeres</b> ya lo han conseguido</span></div>' +
       "</div>" +
