@@ -8,7 +8,7 @@
    data-variante: "a" (titular principal) o "b" (titular del test A/B)
 
    Arriba la píldora de filtro, el titular y el VSL. Debajo, solo WhatsApp
-   (695 417 089) con el mensaje ya escrito y la franja horaria que elija.
+   (695 417 089) con el mensaje ya escrito.
    El bloque de WhatsApp está BLOQUEADO hasta que termina el vídeo (evento
    «ended» de Vimeo o el 97 % visto). Si vuelve a la página, sigue abierto.
    Si la API de Vimeo no carga, se abre para no perder el contacto.
@@ -24,11 +24,7 @@
   var VIMEO_ID = "1251069815";
   var VIMEO_SRC = "https://player.vimeo.com/video/" + VIMEO_ID + "?title=0&byline=0&portrait=0&badge=0&color=FFCFFD&quality=1080p";
   var WHATSAPP = "34695417089";
-  var HORAS = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"];
-  function mensajeWA(desde, hasta) {
-    var franja = desde && hasta ? "de " + desde + " a " + hasta : desde ? "a partir de las " + desde : hasta ? "antes de las " + hasta : "de ___ a ___";
-    return "Damián, quiero mejorar mi situación y quiero que hablemos, ¿me puedes llamar " + franja + "? Muchas gracias 🩷";
-  }
+  var MENSAJE_WA = "Damián, quiero mejorar mi situación y quiero que hablemos";
   var UMBRAL = 0.97;
   var CLAVE = "fcd_vsl_visto_" + VIMEO_ID;
 
@@ -93,11 +89,6 @@
     ".fcdv .lock .ic{flex:0 0 40px;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,207,253,.14);border:1px solid rgba(255,207,253,.4)}",
     ".fcdv .lock p{font-size:13.5px;color:var(--mu);line-height:1.45}",
     ".fcdv .lock p b{display:block;color:var(--beige);font-size:14.5px}",
-    ".fcdv .hrs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;text-align:left}",
-    ".fcdv .hrs label{display:block;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--mu);margin-bottom:6px}",
-    ".fcdv .hrs select{width:100%;font:inherit;font-size:16px;font-weight:600;color:var(--beige);padding:12px 12px;border-radius:12px;border:1px solid rgba(255,247,210,.2);background-color:rgba(0,0,0,.25);-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#FFF7D2 50%),linear-gradient(135deg,#FFF7D2 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat}",
-    ".fcdv .hrs select option{color:#343337}",
-    ".fcdv .hrs select:focus{outline:none;border-color:var(--rosa)}",
     ".fcdv .pv{margin-top:14px;text-align:left;border-radius:14px 14px 14px 4px;background:rgba(37,211,102,.1);border:1px solid rgba(37,211,102,.28);padding:11px 13px;font-size:14px;line-height:1.5;color:var(--beige)}",
     ".fcdv .pv small{display:block;font-size:10.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#7fe0a6;margin-bottom:3px}",
     ".fcdv .go{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin-top:16px;width:100%;border-radius:99px;padding:15px 18px;font-weight:700;font-size:16px;text-decoration:none;color:var(--ink);background:linear-gradient(180deg,#FFFFFF,var(--rosa));border:1px solid rgba(255,255,255,.6);box-shadow:0 0 0 4px rgba(255,207,253,.12),0 14px 34px rgba(255,207,253,.25);transition:transform .15s}",
@@ -164,22 +155,14 @@
       if (abierto) {
         q(".rest").textContent = "¡Listo! Ya puedes escribirme";
         if (!slot.querySelector(".go")) {
-          var opts = '<option value="">Elige hora</option>' + HORAS.map(function (h) { return '<option value="' + h + '">' + h + "</option>"; }).join("");
           slot.innerHTML =
-            '<div class="hrs"><div><label for="fcdv-de">Desde</label><select id="fcdv-de">' + opts + '</select></div>' +
-            '<div><label for="fcdv-a">Hasta</label><select id="fcdv-a">' + opts + "</select></div></div>" +
             '<p class="pv"><small>Tu mensaje</small><span class="txt"></span></p>' +
             '<a class="go" target="_blank" rel="noopener">' + WA_SVG + "Escríbeme por WhatsApp</a>" +
             '<p class="fine">Se abre WhatsApp con el mensaje ya escrito: solo tienes que enviarlo.</p>';
-          var de = slot.querySelector("#fcdv-de"), a = slot.querySelector("#fcdv-a"), go = slot.querySelector(".go"), txt = slot.querySelector(".txt");
-          var act = function () {
-            if (de.value && a.value && a.value <= de.value) { var i = HORAS.indexOf(de.value); a.value = HORAS[Math.min(i + 2, HORAS.length - 1)]; }
-            var m = mensajeWA(de.value, a.value);
-            txt.textContent = m;
-            go.href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(m);
-          };
-          de.addEventListener("change", act); a.addEventListener("change", act); act();
-          go.addEventListener("click", function () { track("vsl_whatsapp_click", { franja: (de.value || "-") + "-" + (a.value || "-") }); });
+          var go = slot.querySelector(".go");
+          slot.querySelector(".txt").textContent = MENSAJE_WA;
+          go.href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(MENSAJE_WA);
+          go.addEventListener("click", function () { track("vsl_whatsapp_click"); });
         }
         wa.classList.add("open");
       } else {
