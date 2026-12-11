@@ -29,12 +29,12 @@
 
   var VARIANTES = {
     a: {
-      h1: 'Consigue el <em>físico que deseas</em> sin tener que cambiar tu vida, aunque trabajes a turnos, tengas jornadas interminables y apenas encuentres tiempo para ti.',
-      sub: "Recuperando tu energía para volver a disfrutar de tus días libres, sin sentir que tu cuerpo está agotado constantemente."
+      h1: 'Consigue el <em>físico que deseas</em> <span class="u">sin tener que cambiar tu vida</span>, aunque trabajes <span class="u">a&nbsp;turnos</span>, tengas <span class="u">jornadas interminables</span> y apenas encuentres <span class="u">tiempo para&nbsp;ti</span>.',
+      sub: "<b>Recuperando tu energía</b> para volver a <b>disfrutar de tus días libres</b>, sin sentir que tu cuerpo está <b>agotado constantemente</b>."
     },
     b: {
-      h1: 'Cómo volver a sentirte <em>atractiva</em>, ponerte de nuevo esa ropa que tanto te gustaba y verte en el espejo como hace 10 años, con una metodología adaptada a los cambios hormonales de tu cuerpo',
-      sub: "Elimina la flacidez, el cansancio desde que te levantas y los dolores físicos del trabajo."
+      h1: 'Cómo volver a sentirte <em>atractiva</em>, ponerte de nuevo esa <span class="u">ropa que tanto te gustaba</span> y verte en el espejo <span class="u">como hace 10 años</span>, con una metodología adaptada a los <span class="u">cambios hormonales</span> de tu cuerpo',
+      sub: "Elimina <b>la flacidez</b>, <b>el cansancio</b> desde que te levantas y <b>los dolores físicos</b> del trabajo."
     }
   };
 
@@ -69,6 +69,8 @@
     ".fcdv h1{font-family:" + SANS + ";font-weight:600;font-size:clamp(23px,6.3vw,44px);line-height:1.16;letter-spacing:-.025em;margin:20px auto 0;max-width:680px;text-wrap:balance;color:var(--beige)}",
     ".fcdv.largo h1{font-size:clamp(21px,5.6vw,34px)}",
     ".fcdv h1 em{font-style:normal;color:var(--rosa)}",
+    ".fcdv h1 .u{background:linear-gradient(180deg,transparent 64%,rgba(255,207,253,.38) 64%,rgba(255,207,253,.38) 92%,transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .06em}",
+    ".fcdv .sub b{color:var(--beige);font-weight:600}",
     ".fcdv .sub{color:var(--mu);font-size:clamp(14.5px,3.9vw,16.5px);line-height:1.6;max-width:520px;margin:16px auto 0;text-wrap:balance}",
     /* vídeo */
     ".fcdv .vid{position:relative;margin:28px auto 0;max-width:720px;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#111;border:1px solid rgba(255,247,210,.18);box-shadow:0 0 0 6px rgba(255,247,210,.04),0 30px 80px rgba(0,0,0,.55),0 0 90px rgba(255,207,253,.14)}",

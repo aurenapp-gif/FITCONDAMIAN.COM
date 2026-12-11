@@ -12,7 +12,7 @@ export default function VslRhs({ variante, testimonios = true }: { variante: "a"
   return (
     <main style={{ background: "#232226", minHeight: "100vh" }}>
       <div data-fcd="vsl" data-variante={variante} data-testimonios={testimonios ? "1" : "0"} style={{ minHeight: "100vh" }} />
-      <Script src="/fcd-vsl.js?v=20261211g" strategy="afterInteractive" onReady={() => window.FCDVsl?.mountAll()} />
+      <Script src="/fcd-vsl.js?v=20261211h" strategy="afterInteractive" onReady={() => window.FCDVsl?.mountAll()} />
     </main>
   );
 }
