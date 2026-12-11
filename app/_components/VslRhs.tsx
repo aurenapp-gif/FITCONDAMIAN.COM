@@ -10,7 +10,7 @@ declare global {
 
 export default function VslRhs({ variante, testimonios = true }: { variante: "a" | "b"; testimonios?: boolean }) {
   return (
-    <main style={{ background: "#FFF7D2", minHeight: "100vh" }}>
+    <main style={{ background: "#232226", minHeight: "100vh" }}>
       <div data-fcd="vsl" data-variante={variante} data-testimonios={testimonios ? "1" : "0"} style={{ minHeight: "100vh" }} />
       <Script src="/fcd-vsl.js" strategy="afterInteractive" onReady={() => window.FCDVsl?.mountAll()} />
     </main>

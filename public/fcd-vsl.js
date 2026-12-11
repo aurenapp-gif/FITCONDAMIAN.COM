@@ -1,18 +1,17 @@
 /* ─────────────────────────────────────────────────────────────────────────
-   Fit con Damián · Landing VSL del Método RHS, en dos pasos
+   Fit con Damián · Landing VSL del Método RHS (estilo oscuro premium)
 
    Un solo script para la web (/vsl, /vsl-2) y para GoHighLevel:
-     <div data-fcd="vsl" data-variante="a" data-testimonios="1"></div>
+     <div data-fcd="vsl" data-variante="a"></div>
      <script src="https://fitcondamian.com/fcd-vsl.js"></script>
 
-   data-variante:    "a" (titular principal) o "b" (titular del test A/B)
-   data-testimonios: "1" muestra vídeos y mensajes de clientas, "0" no
+   data-variante: "a" (titular principal) o "b" (titular del test A/B)
 
-   Paso 1: el VSL. Paso 2: botón de WhatsApp (695 417 089) con el mensaje ya
-   escrito y la franja horaria que elija para que la llamemos. El paso 2 está
-   BLOQUEADO hasta que termina el vídeo (evento «ended» de Vimeo o el 97 %
-   visto). Si vuelve a la página, sigue desbloqueado. Si la API de Vimeo no
-   carga, se desbloquea para no perder el contacto.
+   Arriba la píldora de filtro, el titular y el VSL. Debajo, solo WhatsApp
+   (695 417 089) con el mensaje ya escrito y la franja horaria que elija.
+   El bloque de WhatsApp está BLOQUEADO hasta que termina el vídeo (evento
+   «ended» de Vimeo o el 97 % visto). Si vuelve a la página, sigue abierto.
+   Si la API de Vimeo no carga, se abre para no perder el contacto.
    ───────────────────────────────────────────────────────────────────────── */
 (function () {
   "use strict";
@@ -32,20 +31,15 @@
   }
   var UMBRAL = 0.97;
   var CLAVE = "fcd_vsl_visto_" + VIMEO_ID;
-  var CASOS = ["wnaKW0mFnHw", "hrVa6H6ankg", "E8AU7yjUHGA"];
-  var MENSAJES = [1, 2, 3, 4, 5];
 
-  var U = '<svg viewBox="0 0 120 10" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M2 6 C 30 2, 90 2, 118 6" stroke="#343337" stroke-width="3.5" stroke-linecap="round"/></svg>';
   var VARIANTES = {
     a: {
-      h1: 'Consigue el <em>físico que deseas</em> sin tener que <span class="u">cambiar tu vida' + U + '</span>, aunque trabajes a turnos, tengas <span class="u">jornadas interminables' + U + '</span> y apenas encuentres tiempo para ti.',
-      sub: "Así volverás a tener energía y recuperar tu esencia, para disfrutar de tus días libres sin sentir que vives en batería baja constantemente.",
-      largo: false
+      h1: 'Consigue el <em>físico que deseas</em> sin tener que cambiar tu vida, aunque trabajes a turnos, tengas jornadas interminables y apenas encuentres tiempo para ti.',
+      sub: "Así volverás a tener energía y recuperar tu esencia, para disfrutar de tus días libres sin sentir que vives en batería baja constantemente."
     },
     b: {
-      h1: 'Cómo volver a sentirte <em>atractiva</em>, ponerte de nuevo esa <span class="u">ropa que tanto te gustaba' + U + '</span> y verte en el espejo <span class="u">como hace 10 años' + U + '</span>, con una metodología adaptada a los cambios hormonales de tu cuerpo',
-      sub: "Elimina la flacidez, el cansancio desde que te levantas y los dolores físicos del trabajo.",
-      largo: true
+      h1: 'Cómo volver a sentirte <em>atractiva</em>, ponerte de nuevo esa ropa que tanto te gustaba y verte en el espejo como hace 10 años, con una metodología adaptada a los cambios hormonales de tu cuerpo',
+      sub: "Elimina la flacidez, el cansancio desde que te levantas y los dolores físicos del trabajo."
     }
   };
 
@@ -55,114 +49,74 @@
   function cargarScript(src) {
     return new Promise(function (ok, ko) {
       var ya = document.querySelector('script[src="' + src + '"]');
-      if (ya) { if (window.Vimeo || !/vimeo/.test(src)) ok(); else ya.addEventListener("load", ok); return; }
+      if (ya) { if (window.Vimeo) ok(); else { ya.addEventListener("load", ok); ya.addEventListener("error", ko); } return; }
       var s = document.createElement("script"); s.src = src; s.async = true; s.onload = ok; s.onerror = ko;
       document.head.appendChild(s);
     });
   }
+  function mmss(s) { s = Math.max(0, Math.round(s)); var m = Math.floor(s / 60); return m >= 1 ? "unos " + (m + (s % 60 >= 30 ? 1 : 0)) + " min" : s + " s"; }
 
-  var SERIF = "var(--font-instrument,'Instrument Serif'),Georgia,serif";
-  var SANS = "var(--font-inter,Inter),-apple-system,BlinkMacSystemFont,sans-serif";
-  var MONT = "var(--font-montserrat,Montserrat),var(--font-inter,Inter),sans-serif";
+  var SANS = "var(--font-inter,Inter),-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif";
   var CSS = [
-    /* Paleta Método RHS: rosa #FFCFFD · beige #FFF7D2 · negro ceniza #343337 */
-    ".fcdv{--rosa:#FFCFFD;--beige:#FFF7D2;--ink:#343337;--card:#FFFCEB;--mu:#5c5b60;--ln:rgba(52,51,55,.12);background:var(--beige);color:var(--ink);font-family:" + SANS + ";line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;padding-bottom:84px}",
+    /* Paleta Método RHS: negro ceniza #343337 (fondo) · beige #FFF7D2 (texto) · rosa #FFCFFD (acentos) */
+    ".fcdv{--rosa:#FFCFFD;--beige:#FFF7D2;--ink:#343337;--deep:#232226;--tx:#FFF7D2;--mu:rgba(255,247,210,.62);--ln:rgba(255,247,210,.12);position:relative;overflow:hidden;color:var(--tx);font-family:" + SANS + ";line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;" +
+      "background:radial-gradient(70% 45% at 50% 0%,rgba(255,207,253,.16),transparent 70%),radial-gradient(60% 50% at 50% 62%,rgba(255,247,210,.07),transparent 70%),linear-gradient(180deg,#3a393d 0%,var(--ink) 38%,var(--deep) 100%)}",
+    ".fcdv::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 80% at 50% 50%,transparent 55%,rgba(0,0,0,.35) 100%)}",
     ".fcdv *,.fcdv *::before,.fcdv *::after{box-sizing:border-box}",
     ".fcdv :where(h1,h2,h3,p){margin:0}",
-    ".fcdv a{color:inherit}",
-    ".fcdv .band{background:var(--ink);color:var(--beige);text-align:center;font-family:" + MONT + ";font-weight:800;font-size:clamp(10px,2.9vw,12.5px);letter-spacing:.6px;text-transform:uppercase;line-height:1.35;padding:11px 14px;text-wrap:balance}",
-    ".fcdv .wrap{max-width:720px;margin:0 auto;padding:0 18px}",
-    ".fcdv .logo{text-align:center;padding:22px 0 0}",
-    ".fcdv .logo p{display:inline-block;text-align:left;font-family:var(--font-sora,Sora),sans-serif;font-size:21px;line-height:1;letter-spacing:-.05em}",
-    ".fcdv .logo span{display:block}.fcdv .logo .t{font-weight:300}.fcdv .logo .b{font-weight:800;margin-top:.04em}",
-    /* indicador de pasos */
-    ".fcdv .steps{display:flex;align-items:center;gap:10px;max-width:420px;margin:22px auto 0;padding:8px;border-radius:99px;background:var(--card);border:1px solid var(--ln);box-shadow:0 10px 30px rgba(52,51,55,.06)}",
-    ".fcdv .sp{display:flex;align-items:center;gap:8px;flex:0 0 auto;font-size:13px;font-weight:800;white-space:nowrap;padding:6px 10px 6px 6px;border-radius:99px;transition:all .4s}",
-    ".fcdv .sp i{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:900;background:rgba(52,51,55,.08);color:var(--mu);transition:all .4s}",
-    ".fcdv .sp.on{background:var(--rosa)}.fcdv .sp.on i{background:var(--ink);color:var(--rosa)}",
-    ".fcdv .sp.ok i{background:var(--ink);color:var(--rosa)}",
-    ".fcdv .sp.off{color:#8d8b90}",
-    ".fcdv .sline{flex:1;height:4px;border-radius:4px;background:rgba(52,51,55,.1);overflow:hidden}",
-    ".fcdv .sline b{display:block;height:100%;width:0;background:var(--ink);border-radius:4px;transition:width .6s ease}",
+    ".fcdv .wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:22px 18px 40px;text-align:center}",
+    ".fcdv .logo{display:inline-block;text-align:left;font-family:var(--font-sora,Sora),sans-serif;font-size:19px;line-height:1;letter-spacing:-.05em;opacity:.92}",
+    ".fcdv .logo span{display:block}.fcdv .logo .t{font-weight:300}.fcdv .logo .b{font-weight:800;margin-top:.04em}.fcdv .logo i{font-style:normal;color:var(--rosa)}",
+    /* píldora de filtro */
+    ".fcdv .chip{display:inline-flex;align-items:center;gap:8px;margin-top:22px;padding:7px 8px 7px 14px;border-radius:99px;background:rgba(255,247,210,.06);border:1px solid rgba(255,247,210,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.25);font-size:12.5px;font-weight:600;letter-spacing:.1px;color:var(--beige);text-wrap:balance;max-width:100%}",
+    ".fcdv .chip b{flex:0 0 auto;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--rosa);color:var(--ink);font-size:12px}",
     /* titular */
-    ".fcdv .hd{text-align:center;margin-top:26px;container-type:inline-size}",
-    ".fcdv h1{font-family:" + SERIF + ";font-weight:400;font-size:clamp(27px,7.6vw,44px);line-height:1.14;letter-spacing:-.2px;text-wrap:balance;max-width:640px;margin:0 auto}",
-    ".fcdv.largo h1{font-size:clamp(20px,5.6vw,32px);line-height:1.25}",
-    ".fcdv h1 em{display:inline-block;font-style:italic;background:var(--rosa);padding:0 .26em .05em;border-radius:.3em;line-height:1.1;box-shadow:0 4px 0 var(--ink)}",
-    ".fcdv h1 .u{position:relative;white-space:nowrap}",
-    ".fcdv h1 .u svg{position:absolute;left:-3%;bottom:-.24em;width:106%;height:.3em}",
-    ".fcdv .sub{color:var(--mu);font-size:clamp(14.5px,4vw,17px);line-height:1.55;max-width:480px;margin:16px auto 0;text-wrap:balance}",
-    /* tarjetas de paso */
-    ".fcdv .card{position:relative;margin-top:26px;border-radius:26px;background:var(--card);border:1px solid var(--ln);padding:16px;box-shadow:0 22px 60px rgba(52,51,55,.10)}",
-    ".fcdv .ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 2px 14px}",
-    ".fcdv .tag{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:900;letter-spacing:1.8px;text-transform:uppercase}",
-    ".fcdv .tag i{font-style:normal;width:28px;height:28px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:var(--ink);color:var(--rosa);font-size:13px;letter-spacing:0}",
-    ".fcdv .pillst{font-size:12px;font-weight:800;padding:5px 10px;border-radius:99px;background:var(--rosa);white-space:nowrap}",
-    ".fcdv .pillst.mute{background:rgba(52,51,55,.08);color:var(--mu)}",
-    ".fcdv .pillst.done{background:var(--ink);color:var(--rosa)}",
-    ".fcdv .vid{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:var(--ink);border:2px solid var(--ink);box-shadow:0 8px 0 var(--rosa)}",
+    ".fcdv h1{font-family:" + SANS + ";font-weight:600;font-size:clamp(23px,6.3vw,44px);line-height:1.16;letter-spacing:-.025em;margin:20px auto 0;max-width:680px;text-wrap:balance;color:var(--beige)}",
+    ".fcdv.largo h1{font-size:clamp(21px,5.6vw,34px)}",
+    ".fcdv h1 em{font-style:normal;color:var(--rosa)}",
+    ".fcdv .sub{color:var(--mu);font-size:clamp(14.5px,3.9vw,16.5px);line-height:1.6;max-width:520px;margin:16px auto 0;text-wrap:balance}",
+    /* vídeo */
+    ".fcdv .vid{position:relative;margin:28px auto 0;max-width:720px;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#111;border:1px solid rgba(255,247,210,.18);box-shadow:0 0 0 6px rgba(255,247,210,.04),0 30px 80px rgba(0,0,0,.55),0 0 90px rgba(255,207,253,.14)}",
     ".fcdv .vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}",
-    ".fcdv .pr{margin:20px 2px 2px}",
-    ".fcdv .pr .tt{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:700;color:var(--mu);margin-bottom:8px}",
-    ".fcdv .pr .tt b{color:var(--ink)}",
+    ".fcdv .pr{max-width:720px;margin:14px auto 0;text-align:left}",
+    ".fcdv .pr .tt{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;font-weight:600;color:var(--mu);margin-bottom:8px}",
+    ".fcdv .pr .tt b{color:var(--beige)}",
     ".fcdv .pr .tt>span:first-child{white-space:nowrap}",
-    ".fcdv .pr .tt>span.rest{text-align:right}",
-    ".fcdv .pr .bar{height:10px;border-radius:99px;background:rgba(52,51,55,.1);overflow:hidden}",
-    ".fcdv .pr .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--ink),#4a494e);box-shadow:inset -6px 0 0 var(--rosa);transition:width .5s ease}",
-    ".fcdv .hint{font-size:13.5px;color:var(--mu);text-align:center;margin-top:12px}",
-    /* paso 2 bloqueado / desbloqueado */
-    ".fcdv .p2 h2{font-family:" + SERIF + ";font-weight:400;font-size:clamp(25px,6.8vw,34px);line-height:1.12;text-align:center;margin:4px 0 4px;text-wrap:balance}",
-    ".fcdv .p2 .nt{text-align:center;color:var(--mu);font-size:13.5px;margin-bottom:16px}",
-    ".fcdv .lockbox{position:relative;border-radius:18px;overflow:hidden;border:1.5px dashed rgba(52,51,55,.28);background:#fff}",
-    ".fcdv .fake{padding:18px;filter:blur(5px);opacity:.65;pointer-events:none;user-select:none}",
-    ".fcdv .fake .m{height:14px;width:46%;border-radius:6px;background:rgba(52,51,55,.18);margin:0 auto 16px}",
-    ".fcdv .fake .g{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}",
-    ".fcdv .fake .g span{aspect-ratio:1;border-radius:50%;background:rgba(52,51,55,.08)}",
-    ".fcdv .fake .g span:nth-child(5n+2){background:var(--rosa)}",
-    ".fcdv .fake .h{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}",
-    ".fcdv .fake .h span{flex:1 0 28%;height:36px;border-radius:10px;border:1.5px solid rgba(52,51,55,.2)}",
-    ".fcdv .lk{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:18px;background:linear-gradient(180deg,rgba(255,252,235,.55),rgba(255,252,235,.9))}",
-    ".fcdv .lk .ic{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--ink);box-shadow:0 0 0 8px rgba(255,207,253,.7)}",
-    ".fcdv .lk b{font-size:16.5px;margin-top:6px}",
-    ".fcdv .lk span{font-size:14px;color:var(--mu);max-width:300px}",
-    ".fcdv .wa{border-radius:18px;background:#fff;border:1px solid var(--ln);padding:18px 16px 20px}",
-    ".fcdv .wa .q{font-weight:800;font-size:15.5px;text-align:center}",
-    ".fcdv .wa .hrs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}",
-    ".fcdv .wa label{display:block;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--mu);margin-bottom:6px}",
-    ".fcdv .wa select{width:100%;font:inherit;font-size:16px;font-weight:700;color:var(--ink);padding:13px 12px;border-radius:14px;border:1.5px solid var(--ln);background-color:var(--beige);-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#343337 50%),linear-gradient(135deg,#343337 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat}",
-    ".fcdv .wa select:focus{outline:none;border-color:var(--ink)}",
-    ".fcdv .wa .pv{margin-top:14px;border-radius:14px 14px 14px 4px;background:#E7F8EE;border:1px solid #c6ecd5;padding:12px 14px;font-size:14.5px;line-height:1.5;color:#1f3b2b}",
-    ".fcdv .wa .pv small{display:block;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#3b8a5c;margin-bottom:4px}",
-    ".fcdv .wa .go{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:16px;width:100%;border-radius:99px;padding:18px 16px;font-weight:900;font-size:17px;text-decoration:none;background:var(--ink);color:var(--beige);box-shadow:0 6px 0 var(--rosa),0 16px 34px rgba(52,51,55,.2)}",
-    ".fcdv .wa .go svg{flex:0 0 auto}",
-    ".fcdv .wa .fine{text-align:center;font-size:12.5px;color:var(--mu);margin-top:12px}",
-    ".fcdv .p2.open{border:2px solid var(--ink);box-shadow:0 10px 0 var(--rosa),0 22px 60px rgba(52,51,55,.12);animation:fcdv-pop .7s ease}",
-    "@keyframes fcdv-pop{0%{transform:scale(.97)}60%{transform:scale(1.015)}100%{transform:none}}",
-    /* testimonios */
-    ".fcdv .sec{margin-top:56px}",
-    ".fcdv .sh{text-align:center;margin-bottom:18px}",
-    ".fcdv .sh .k{font-size:11.5px;font-weight:900;letter-spacing:2px;text-transform:uppercase}",
-    ".fcdv .sh h3{font-family:" + SERIF + ";font-weight:400;font-size:clamp(26px,7vw,36px);line-height:1.12;margin-top:6px;text-wrap:balance}",
-    ".fcdv .sh .pl{display:inline-block;font-style:italic;background:var(--rosa);padding:0 .24em .04em;border-radius:.3em;box-shadow:0 4px 0 var(--ink)}",
-    ".fcdv .sh p{color:var(--mu);font-size:13.5px;margin-top:6px}",
-    ".fcdv .casos{display:grid;gap:14px}",
-    ".fcdv .caso{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:var(--ink);border:1px solid var(--ln)}",
-    ".fcdv .caso iframe{position:absolute;inset:0;width:100%;height:100%;border:0}",
-    ".fcdv .msgs{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:4px 18px 14px;margin:0 -18px;scrollbar-width:none}",
-    ".fcdv .msgs::-webkit-scrollbar{display:none}",
-    ".fcdv .msg{flex:0 0 auto;width:min(78%,290px);scroll-snap-align:center;border-radius:18px;overflow:hidden;border:1px solid var(--ln);background:#fff;box-shadow:0 12px 30px rgba(52,51,55,.10)}",
-    ".fcdv .msg img{width:100%;height:auto;display:block}",
-    /* barra fija inferior */
-    ".fcdv .dock{position:fixed;left:50%;bottom:14px;transform:translate(-50%,140%);z-index:50;width:calc(100% - 28px);max-width:460px;transition:transform .45s ease}",
-    ".fcdv .dock.show{transform:translate(-50%,0)}",
-    ".fcdv .dock button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:99px;padding:16px 18px;font:inherit;font-weight:900;font-size:15.5px;cursor:pointer;background:var(--ink);color:var(--beige);box-shadow:0 6px 0 var(--rosa),0 18px 40px rgba(52,51,55,.3)}",
-    ".fcdv .dock button.lock{background:#fff;color:var(--ink);border:1.5px solid var(--ln);box-shadow:0 14px 34px rgba(52,51,55,.18);cursor:default}",
-    ".fcdv .dock .mini{flex:0 0 64px;height:6px;border-radius:99px;background:rgba(52,51,55,.12);overflow:hidden}",
-    ".fcdv .dock .mini i{display:block;height:100%;width:0;background:var(--ink);transition:width .5s}",
-    ".fcdv .foot{margin-top:56px;border-top:1px solid var(--ln);padding:24px 18px;text-align:center;font-size:12px;color:var(--mu)}",
-    ".fcdv .foot a{color:var(--mu);text-decoration:none}",
-    ".fcdv button:focus-visible,.fcdv a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}",
-    "@media (min-width:720px){.fcdv .card{padding:22px}.fcdv .casos{grid-template-columns:1fr 1fr}.fcdv .casos .caso:first-child{grid-column:1/-1}}",
+    ".fcdv .pr .tt .rest{text-align:right}",
+    ".fcdv .pr .bar{height:6px;border-radius:99px;background:rgba(255,247,210,.1);overflow:hidden}",
+    ".fcdv .pr .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--beige),var(--rosa));box-shadow:0 0 14px rgba(255,207,253,.6);transition:width .5s ease}",
+    /* WhatsApp */
+    ".fcdv .wa{max-width:520px;margin:26px auto 0;border-radius:22px;padding:20px 18px;background:linear-gradient(180deg,rgba(255,247,210,.07),rgba(255,247,210,.03));border:1px solid rgba(255,247,210,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 20px 50px rgba(0,0,0,.3);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);scroll-margin-top:16px}",
+    ".fcdv .wa h2{font-size:17px;font-weight:700;letter-spacing:-.01em}",
+    ".fcdv .wa .nt{font-size:13.5px;color:var(--mu);margin-top:4px}",
+    ".fcdv .lock{display:flex;align-items:center;gap:12px;text-align:left;margin-top:16px;padding:14px;border-radius:16px;background:rgba(0,0,0,.2);border:1px dashed rgba(255,247,210,.2)}",
+    ".fcdv .lock .ic{flex:0 0 40px;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,207,253,.14);border:1px solid rgba(255,207,253,.4)}",
+    ".fcdv .lock p{font-size:13.5px;color:var(--mu);line-height:1.45}",
+    ".fcdv .lock p b{display:block;color:var(--beige);font-size:14.5px}",
+    ".fcdv .hrs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;text-align:left}",
+    ".fcdv .hrs label{display:block;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--mu);margin-bottom:6px}",
+    ".fcdv .hrs select{width:100%;font:inherit;font-size:16px;font-weight:600;color:var(--beige);padding:12px 12px;border-radius:12px;border:1px solid rgba(255,247,210,.2);background-color:rgba(0,0,0,.25);-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#FFF7D2 50%),linear-gradient(135deg,#FFF7D2 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat}",
+    ".fcdv .hrs select option{color:#343337}",
+    ".fcdv .hrs select:focus{outline:none;border-color:var(--rosa)}",
+    ".fcdv .pv{margin-top:14px;text-align:left;border-radius:14px 14px 14px 4px;background:rgba(37,211,102,.1);border:1px solid rgba(37,211,102,.28);padding:11px 13px;font-size:14px;line-height:1.5;color:var(--beige)}",
+    ".fcdv .pv small{display:block;font-size:10.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#7fe0a6;margin-bottom:3px}",
+    ".fcdv .go{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin-top:16px;width:100%;border-radius:99px;padding:15px 18px;font-weight:700;font-size:16px;text-decoration:none;color:var(--ink);background:linear-gradient(180deg,#FFFFFF,var(--rosa));border:1px solid rgba(255,255,255,.6);box-shadow:0 0 0 4px rgba(255,207,253,.12),0 14px 34px rgba(255,207,253,.25);transition:transform .15s}",
+    ".fcdv .go:active{transform:scale(.98)}",
+    ".fcdv .wa .fine{font-size:12px;color:var(--mu);margin-top:10px}",
+    ".fcdv .wa.open{animation:fcdv-pop .7s ease;border-color:rgba(255,207,253,.45)}",
+    "@keyframes fcdv-pop{0%{transform:scale(.97);opacity:.6}60%{transform:scale(1.01)}100%{transform:none;opacity:1}}",
+    /* prueba social */
+    ".fcdv .proof{display:inline-flex;align-items:center;gap:10px;margin-top:22px;font-size:12.5px;color:var(--mu)}",
+    ".fcdv .proof .av{display:flex}",
+    ".fcdv .proof img{width:28px;height:28px;border-radius:50%;object-fit:cover;border:2px solid var(--ink);margin-left:-8px;background:#555}",
+    ".fcdv .proof img:first-child{margin-left:0}",
+    ".fcdv .proof .st{color:var(--rosa);letter-spacing:2px;font-size:12px;display:block;line-height:1}",
+    ".fcdv .proof .tx{text-align:left;line-height:1.3}",
+    ".fcdv .proof .tx b{color:var(--beige)}",
+    ".fcdv .foot{position:relative;z-index:1;text-align:center;font-size:11.5px;color:rgba(255,247,210,.4);padding:18px 18px 26px}",
+    ".fcdv .foot a{color:rgba(255,247,210,.4);text-decoration:none}",
+    ".fcdv a:focus-visible,.fcdv select:focus-visible{outline:2px solid var(--rosa);outline-offset:3px}",
+    "@media (min-width:720px){.fcdv .wrap{padding-top:34px}.fcdv .chip{font-size:13px}}",
     "@media (prefers-reduced-motion:reduce){.fcdv *{animation:none!important;transition:none!important}}"
   ].join("\n");
 
@@ -171,82 +125,55 @@
     var st = document.createElement("style"); st.id = "fcdv-css"; st.textContent = CSS; document.head.appendChild(st);
   }
 
-  var LOCK_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFCFFD" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-
-  function mmss(s) { s = Math.max(0, Math.round(s)); var m = Math.floor(s / 60); return m >= 1 ? "unos " + (m + (s % 60 >= 30 ? 1 : 0)) + " min" : s + " s"; }
+  var LOCK_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFCFFD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  var WA_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#25D366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/><path fill="#fff" d="M17.3 14.4c-.3-.1-1.7-.8-1.9-.9-.3-.1-.4-.1-.6.1l-.9 1.1c-.2.2-.3.2-.6.1a7.6 7.6 0 0 1-3.8-3.3c-.3-.5.3-.5.8-1.6.1-.2 0-.3 0-.5l-.9-2.1c-.2-.5-.5-.5-.6-.5h-.5c-.2 0-.5.1-.7.3-.8.8-1.1 1.8-.8 2.9.4 1.4 1.3 2.7 2.4 3.7 1.5 1.4 3.3 2.2 5.3 2.5 1 .1 2-.4 2.4-1.3.1-.3.1-.6 0-.7-.1-.1-.3-.2-.6-.3z"/></svg>';
 
   function montar(root) {
     var v = VARIANTES[root.getAttribute("data-variante")] || VARIANTES.a;
-    var conTestimonios = root.getAttribute("data-testimonios") !== "0";
     var abierto = visto();
     root.classList.add("fcdv");
-    if (v.largo) root.classList.add("largo");
+    if (root.getAttribute("data-variante") === "b") root.classList.add("largo");
 
     root.innerHTML =
-      '<div class="band">Para mujeres con trabajos exigentes y horarios irregulares</div>' +
       '<div class="wrap">' +
-      '<header class="logo"><p aria-label="Método RHS"><span class="t">método</span><span class="b">RHS.</span></p></header>' +
-      '<div class="steps" aria-hidden="true"><span class="sp s1"><i>1</i>Mira el vídeo</span><span class="sline"><b></b></span><span class="sp s2"><i>2</i>WhatsApp</span></div>' +
-      '<div class="hd"><h1>' + v.h1 + '</h1><p class="sub">' + v.sub + "</p></div>" +
-      '<section class="card p1" aria-labelledby="fcdv-p1">' +
-      '<div class="ch"><span class="tag" id="fcdv-p1"><i>1</i>Paso 1 · Mira el vídeo</span><span class="pillst st1">Empieza aquí</span></div>' +
+      '<p class="logo" aria-label="Método RHS"><span class="t">método</span><span class="b">RHS<i>.</i></span></p><br>' +
+      '<p class="chip">Para mujeres con trabajos exigentes y horarios irregulares <b aria-hidden="true">→</b></p>' +
+      "<h1>" + v.h1 + "</h1>" +
+      '<p class="sub">' + v.sub + "</p>" +
       '<div class="vid"><iframe src="' + VIMEO_SRC + '" title="Vídeo Método RHS" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>' +
-      '<div class="pr" aria-live="polite"><div class="tt"><span><b class="pct">0 %</b> visto</span><span class="rest">El paso 2 se desbloquea al terminar</span></div><div class="bar"><i></i></div></div>' +
-      "</section>" +
-      '<section class="card p2" id="agendar" aria-labelledby="fcdv-p2">' +
-      '<div class="ch"><span class="tag" id="fcdv-p2"><i>2</i>Paso 2 · Escríbeme</span><span class="pillst st2 mute">Bloqueado</span></div>' +
-      '<h2>Hablemos por WhatsApp</h2><p class="nt">Dime a qué hora te viene bien y te llamo yo · gratis y sin compromiso</p>' +
-      '<div class="slot"></div>' +
-      "</section>" +
-      (conTestimonios
-        ? '<section class="sec"><div class="sh"><p class="k">Resultados reales</p><h3>Mujeres que <span class="pl">ya lo han conseguido</span></h3></div><div class="casos">' +
-          CASOS.map(function (id, i) { return '<div class="caso"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" title="Caso de éxito ' + (i + 1) + '" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>'; }).join("") +
-          "</div></section>" +
-          '<section class="sec"><div class="sh"><p class="k">💬 Mensajes reales</p><h3>Lo que me dicen mis clientas</h3><p>Desliza para ver más →</p></div><div class="msgs">' +
-          MENSAJES.map(function (n) { return '<div class="msg"><img src="' + BASE + "/mensaje-" + n + '.jpg" alt="Mensaje de una clienta" loading="lazy"></div>'; }).join("") +
-          "</div></section>"
-        : "") +
+      '<div class="pr" aria-live="polite"><div class="tt"><span><b class="pct">0 %</b> visto</span><span class="rest">Mira el vídeo completo para hablar conmigo</span></div><div class="bar"><i></i></div></div>' +
+      '<section class="wa" id="whatsapp" aria-labelledby="fcdv-wa"><h2 id="fcdv-wa">Hablemos por WhatsApp</h2><p class="nt">Dime a qué hora te viene bien y te llamo yo · gratis y sin compromiso</p><div class="slot"></div></section>' +
+      '<div class="proof"><span class="av" aria-hidden="true"><img src="' + BASE + '/avatar-1.jpg?v=2" alt=""><img src="' + BASE + '/avatar-2.jpg?v=2" alt=""><img src="' + BASE + '/avatar-3.jpg?v=2" alt=""></span>' +
+      '<span class="tx"><span class="st" aria-label="5 estrellas">★★★★★</span><b>+1.000 mujeres</b> ya lo han conseguido</span></div>' +
       "</div>" +
-      '<footer class="foot">© ' + new Date().getFullYear() + ' Fit con Damián · fitcondamian.com · <a href="' + BASE + '/privacidad">Privacidad</a> · <a href="' + BASE + '/politica-cookies">Cookies</a> · <a href="' + BASE + '/aviso-legal">Aviso Legal</a></footer>' +
-      '<div class="dock"><button type="button" class="lock"><span class="dt">🔒 Termina el vídeo para escribirme</span><span class="mini"><i></i></span></button></div>';
+      '<footer class="foot">© ' + new Date().getFullYear() + ' Fit con Damián · <a href="' + BASE + '/privacidad">Privacidad</a> · <a href="' + BASE + '/politica-cookies">Cookies</a> · <a href="' + BASE + '/aviso-legal">Aviso Legal</a></footer>';
 
     var q = function (s) { return root.querySelector(s); };
-    var p2 = q(".p2"), slot = q(".slot"), dock = q(".dock"), dbtn = q(".dock button");
+    var wa = q(".wa"), slot = q(".slot");
     var pctMax = 0;
 
     function pintarProgreso(pct, restante) {
-      pctMax = Math.max(pctMax, pct);
-      var p = Math.round(pctMax * 100);
-      q(".pct").textContent = (abierto ? 100 : p) + " %";
-      q(".pr .bar i").style.width = (abierto ? 100 : p) + "%";
-      q(".sline b").style.width = (abierto ? 100 : p) + "%";
-      q(".dock .mini i").style.width = (abierto ? 100 : p) + "%";
-      if (!abierto && restante != null) q(".rest").textContent = "Te quedan " + mmss(restante) + " para desbloquear el paso 2";
-      if (!abierto && p > 0) { q(".st1").textContent = "Viendo…"; }
+      pctMax = Math.max(pctMax, pct || 0);
+      var p = abierto ? 100 : Math.round(pctMax * 100);
+      q(".pct").textContent = p + " %";
+      q(".pr .bar i").style.width = p + "%";
+      if (!abierto && restante != null) q(".rest").textContent = "Te quedan " + mmss(restante) + " para desbloquear WhatsApp";
     }
 
     function pintarEstado() {
-      q(".s1").className = "sp s1 " + (abierto ? "ok" : "on");
-      q(".s2").className = "sp s2 " + (abierto ? "on" : "off");
-      q(".st1").className = "pillst st1" + (abierto ? " done" : "");
-      if (abierto) q(".st1").textContent = "✓ Visto";
-      q(".st2").className = "pillst st2" + (abierto ? "" : " mute");
-      q(".st2").textContent = abierto ? "Desbloqueado" : "🔒 Bloqueado";
       if (abierto) {
-        q(".rest").textContent = "¡Listo! Ya puedes escribirme por WhatsApp";
-        if (!slot.querySelector(".wa")) {
-          var opts = function (ph) { return '<option value="">' + ph + "</option>" + HORAS.map(function (h) { return '<option value="' + h + '">' + h + "</option>"; }).join(""); };
-          slot.innerHTML = '<div class="wa"><p class="q">¿Cuándo te viene bien que te llame?</p>' +
-            '<div class="hrs"><div><label for="fcdv-de">Desde</label><select id="fcdv-de">' + opts("Elige hora") + '</select></div>' +
-            '<div><label for="fcdv-a">Hasta</label><select id="fcdv-a">' + opts("Elige hora") + "</select></div></div>" +
+        q(".rest").textContent = "¡Listo! Ya puedes escribirme";
+        if (!slot.querySelector(".go")) {
+          var opts = '<option value="">Elige hora</option>' + HORAS.map(function (h) { return '<option value="' + h + '">' + h + "</option>"; }).join("");
+          slot.innerHTML =
+            '<div class="hrs"><div><label for="fcdv-de">Desde</label><select id="fcdv-de">' + opts + '</select></div>' +
+            '<div><label for="fcdv-a">Hasta</label><select id="fcdv-a">' + opts + "</select></div></div>" +
             '<p class="pv"><small>Tu mensaje</small><span class="txt"></span></p>' +
-            '<a class="go" target="_blank" rel="noopener"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#25D366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/><path fill="#fff" d="M17.3 14.4c-.3-.1-1.7-.8-1.9-.9-.3-.1-.4-.1-.6.1l-.9 1.1c-.2.2-.3.2-.6.1a7.6 7.6 0 0 1-3.8-3.3c-.3-.5.3-.5.8-1.6.1-.2 0-.3 0-.5l-.9-2.1c-.2-.5-.5-.5-.6-.5h-.5c-.2 0-.5.1-.7.3-.8.8-1.1 1.8-.8 2.9.4 1.4 1.3 2.7 2.4 3.7 1.5 1.4 3.3 2.2 5.3 2.5 1 .1 2-.4 2.4-1.3.1-.3.1-.6 0-.7-.1-.1-.3-.2-.6-.3z"/></svg>Escríbeme por WhatsApp</a>' +
-            '<p class="fine">Se abre WhatsApp con el mensaje ya escrito: solo tienes que enviarlo.</p></div>';
+            '<a class="go" target="_blank" rel="noopener">' + WA_SVG + "Escríbeme por WhatsApp</a>" +
+            '<p class="fine">Se abre WhatsApp con el mensaje ya escrito: solo tienes que enviarlo.</p>';
           var de = slot.querySelector("#fcdv-de"), a = slot.querySelector("#fcdv-a"), go = slot.querySelector(".go"), txt = slot.querySelector(".txt");
           var act = function () {
-            if (de.value && a.value && a.value <= de.value) {
-              var i = HORAS.indexOf(de.value); a.value = HORAS[Math.min(i + 2, HORAS.length - 1)];
-            }
+            if (de.value && a.value && a.value <= de.value) { var i = HORAS.indexOf(de.value); a.value = HORAS[Math.min(i + 2, HORAS.length - 1)]; }
             var m = mensajeWA(de.value, a.value);
             txt.textContent = m;
             go.href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(m);
@@ -254,12 +181,9 @@
           de.addEventListener("change", act); a.addEventListener("change", act); act();
           go.addEventListener("click", function () { track("vsl_whatsapp_click", { franja: (de.value || "-") + "-" + (a.value || "-") }); });
         }
-        p2.classList.add("open");
-        dbtn.className = "";
-        dbtn.querySelector(".dt").textContent = "💬 Escríbeme por WhatsApp";
+        wa.classList.add("open");
       } else {
-        slot.innerHTML = '<div class="lockbox"><div class="fake" aria-hidden="true"><div class="m"></div><div class="g">' + new Array(22).join("<span></span>") + '</div><div class="h"><span></span><span></span><span></span><span></span><span></span><span></span></div></div>' +
-          '<div class="lk"><div class="ic">' + LOCK_SVG + '</div><b>Se desbloquea al terminar el vídeo</b><span>Mira el vídeo completo del paso 1 y aquí aparecerá el botón para escribirme por WhatsApp.</span></div></div>';
+        slot.innerHTML = '<div class="lock"><span class="ic">' + LOCK_SVG + '</span><p><b>Se desbloquea al terminar el vídeo</b>Mira el vídeo completo y aquí aparecerá el botón para escribirme.</p></div>';
       }
       pintarProgreso(abierto ? 1 : pctMax, null);
     }
@@ -270,26 +194,11 @@
       marcarVisto();
       track("vsl_completado", { motivo: motivo });
       pintarEstado();
-      setTimeout(function () { p2.scrollIntoView({ behavior: "smooth", block: "start" }); }, 600);
-    }
-
-    dbtn.addEventListener("click", function () {
-      if (!abierto) return;
-      track("vsl_dock_click");
-      p2.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-
-    // Barra fija: aparece cuando el vídeo ya no se ve y el calendario aún no está en pantalla.
-    if ("IntersectionObserver" in window) {
-      var vidVisible = true, calVisible = false;
-      var actualizar = function () { dock.classList.toggle("show", !vidVisible && !calVisible); };
-      new IntersectionObserver(function (es) { vidVisible = es[0].isIntersecting; actualizar(); }, { threshold: 0.15 }).observe(q(".vid"));
-      new IntersectionObserver(function (es) { calVisible = es[0].isIntersecting; actualizar(); }, { threshold: 0.05 }).observe(p2);
+      setTimeout(function () { wa.scrollIntoView({ behavior: "smooth", block: "center" }); }, 600);
     }
 
     pintarEstado();
 
-    // Progreso del vídeo con la API de Vimeo.
     cargarScript("https://player.vimeo.com/api/player.js").then(function () {
       var pl = new window.Vimeo.Player(q(".vid iframe"));
       var hitos = {};
@@ -301,11 +210,8 @@
       });
       pl.on("play", function () { if (!hitos.play) { hitos.play = 1; track("vsl_play"); } });
       pl.on("ended", function () { desbloquear("fin"); });
-      pl.getDuration().then(function (t) { if (!abierto && t) q(".rest").textContent = "Dura " + mmss(t) + " · el paso 2 se desbloquea al terminar"; }).catch(function () {});
-    }).catch(function () {
-      // Sin la API de Vimeo no se puede saber si lo ha visto: se abre para no perder la reserva.
-      desbloquear("sin_api");
-    });
+      pl.getDuration().then(function (t) { if (!abierto && t && pctMax === 0) q(".rest").textContent = "Dura " + mmss(t) + " · al terminar se desbloquea WhatsApp"; }).catch(function () {});
+    }).catch(function () { desbloquear("sin_api"); });
   }
 
   function mountAll() {
