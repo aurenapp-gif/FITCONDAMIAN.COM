@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 // Mientras "id" esté vacío, se muestra un marcador "vídeo en preparación".
 const VSL: { tipo: "vimeo" | "youtube"; id: string } = {
   tipo: "vimeo",
-  id: "1228323445",
+  id: "1251069815",
 };
 
 // Calendario de GoHighLevel incrustado al final de la página (mismo calendario que
@@ -55,7 +55,7 @@ export default function VslPage() {
     <main style={{ background: "#FFF7D2", backgroundColor: "#FFFCEB", minHeight: "100vh", color: "#343337", fontFamily: "var(--font-inter), sans-serif", display: "flex", flexDirection: "column" }}>
 
       {/* FRANJA — filtro de público objetivo (cian sólida, estilos en globals.css) */}
-      <div className="fcd-band">Para mujeres en perimenopausia y menopausia</div>
+      <div className="fcd-band">Para mujeres con trabajos exigentes y horarios irregulares</div>
 
       {/* LOGO — Método RHS */}
       <header style={{ padding: "26px 24px 0", textAlign: "center" }}>
