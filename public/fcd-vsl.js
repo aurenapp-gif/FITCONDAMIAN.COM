@@ -181,14 +181,27 @@
       marcarVisto();
       track("vsl_completado", { motivo: motivo });
       pintarEstado();
-      setTimeout(function () { agenda.scrollIntoView({ behavior: "smooth", block: "start" }); }, 600);
+      if (motivo === "97" || motivo === "fin") setTimeout(function () { agenda.scrollIntoView({ behavior: "smooth", block: "start" }); }, 600);
     }
 
     pintarEstado();
 
+    // Si el vídeo no llega a cargar (error de Vimeo, navegador de Instagram…),
+    // se abre el calendario para que nadie se quede sin poder reservar.
+    function sinVideo(motivo) {
+      if (abierto) return;
+      desbloquear(motivo);
+      q(".rest").textContent = "¿No se ve el vídeo? Ábrelo desde Safari o Chrome";
+    }
+    var vigia = setTimeout(function () { sinVideo("video_no_carga"); }, 15000);
+
     cargarScript("https://player.vimeo.com/api/player.js").then(function () {
-      if (!window.Vimeo) { desbloquear("sin_api"); return; }
+      if (!window.Vimeo) { sinVideo("sin_api"); return; }
       var pl = new window.Vimeo.Player(q(".vid iframe"));
+      var preparado = false;
+      pl.ready().then(function () { preparado = true; clearTimeout(vigia); }).catch(function () { sinVideo("error_video"); });
+      // Solo cuenta como fallo si el vídeo no llegó a cargar (no por errores de reproducción posteriores).
+      pl.on("error", function () { if (!preparado) sinVideo("error_video"); });
       var hitos = {};
       pl.on("play", function () { if (!hitos.play) { hitos.play = 1; track("vsl_play"); } });
       pl.on("timeupdate", function (d) {
@@ -199,7 +212,7 @@
       });
       pl.on("ended", function () { desbloquear("fin"); });
       pl.getDuration().then(function (t) { if (!abierto && t && pctMax === 0) q(".rest").textContent = "Dura " + mmss(t) + " · al terminar se desbloquea el calendario"; }).catch(function () {});
-    }).catch(function () { desbloquear("sin_api"); });
+    }).catch(function () { sinVideo("sin_api"); });
   }
 
   function mountAll() {
