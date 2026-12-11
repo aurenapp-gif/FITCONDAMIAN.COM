@@ -142,7 +142,7 @@
       '<p class="sub">' + v.sub + "</p>" +
       '<div class="vid"><iframe src="' + VIMEO_SRC + '" title="Vídeo Método RHS" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>' +
       '<div class="pr" aria-live="polite"><div class="tt"><span><b class="pct">0 %</b> visto</span><span class="rest">Mira el vídeo completo para hablar conmigo</span></div><div class="bar"><i></i></div></div>' +
-      '<section class="wa" id="whatsapp" aria-labelledby="fcdv-wa"><h2 id="fcdv-wa">Hablemos por WhatsApp</h2><p class="nt">Dime a qué hora te viene bien y te llamo yo · gratis y sin compromiso</p><div class="slot"></div></section>' +
+      '<section class="wa" id="whatsapp" aria-labelledby="fcdv-wa"><h2 id="fcdv-wa">Hablemos por WhatsApp</h2><p class="nt">Vemos tu situación en detalle y cómo podríamos solucionarlo</p><div class="slot"></div></section>' +
       '<div class="proof"><span class="av" aria-hidden="true"><img src="' + BASE + '/avatar-1.jpg?v=2" alt=""><img src="' + BASE + '/avatar-2.jpg?v=2" alt=""><img src="' + BASE + '/avatar-3.jpg?v=2" alt=""></span>' +
       '<span class="tx"><span class="st" aria-label="5 estrellas">★★★★★</span><b>+1.000 mujeres</b> ya lo han conseguido</span></div>' +
       "</div>" +
