@@ -66,27 +66,27 @@ export default function VslPage() {
 
       <div style={{ maxWidth: "760px", margin: "0 auto", padding: "24px 20px 80px", width: "100%" }}>
 
-        {/* TITULAR — una sola frase en 3 líneas (Instrument Serif, estilos en globals.css) */}
+        {/* TITULAR — una sola frase (Instrument Serif, estilos en globals.css) */}
         <div className="fcd-h1-wrap" style={{ textAlign: "center", marginBottom: "24px" }}>
           <h1 className="fcd-h1">
-            <span className="g">Cómo volver a sentirte <em>atractiva</em>,</span>{" "}
-            ponerte de nuevo esa{" "}
+            <span className="g">Consigue el <em>físico que deseas</em></span>{" "}
+            sin tener que{" "}
             <span className="u">
-              ropa que tanto te gustaba
-              <svg viewBox="0 0 120 10" preserveAspectRatio="none" fill="none" aria-hidden="true">
-                <path d="M2 6 C 30 2, 90 2, 118 6" stroke="#343337" strokeWidth={3.5} strokeLinecap="round" />
-              </svg>
-            </span>{" "}
-            y dejar de estar{" "}
-            <span className="u">
-              cansada todo el día
+              cambiar tu vida
               <svg viewBox="0 0 120 10" preserveAspectRatio="none" fill="none" aria-hidden="true">
                 <path d="M2 6 C 30 2, 90 2, 118 6" stroke="#343337" strokeWidth={3.5} strokeLinecap="round" />
               </svg>
             </span>
-            , con una metodología adaptada a los cambios hormonales de tu cuerpo
+            , aunque trabajes a turnos, tengas{" "}
+            <span className="u">
+              jornadas interminables
+              <svg viewBox="0 0 120 10" preserveAspectRatio="none" fill="none" aria-hidden="true">
+                <path d="M2 6 C 30 2, 90 2, 118 6" stroke="#343337" strokeWidth={3.5} strokeLinecap="round" />
+              </svg>
+            </span>{" "}
+            y apenas encuentres tiempo para ti.
           </h1>
-          <p className="fcd-sub">Elimina la flacidez, los rollitos de la espalda y los dolores físicos que te genera el trabajo.</p>
+          <p className="fcd-sub">Así volverás a tener energía y recuperar tu esencia, para disfrutar de tus días libres sin sentir que vives en batería baja constantemente.</p>
         </div>
 
         {/* VSL — VÍDEO 16:9 */}
