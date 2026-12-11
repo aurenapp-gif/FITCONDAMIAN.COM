@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────────────────
-   Fit con Damián · Landing VSL del Método RHS (estilo oscuro premium)
+   Fit con Damián · Landing VSL del Método RTV (estilo oscuro premium)
 
    Un solo script para la web (/vsl, /vsl-2) y para GoHighLevel:
      <div data-fcd="vsl" data-variante="a"></div>
@@ -53,7 +53,7 @@
 
   var SANS = "var(--font-inter,Inter),-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif";
   var CSS = [
-    /* Paleta Método RHS: negro ceniza #343337 (fondo) · beige #FFF7D2 (texto) · rosa #FFCFFD (acentos) */
+    /* Paleta Método RTV: negro ceniza #343337 (fondo) · beige #FFF7D2 (texto) · rosa #FFCFFD (acentos) */
     ".fcdv{--rosa:#FFCFFD;--beige:#FFF7D2;--ink:#343337;--deep:#232226;--tx:#FFF7D2;--mu:rgba(255,247,210,.62);--ln:rgba(255,247,210,.12);position:relative;overflow:hidden;color:var(--tx);font-family:" + SANS + ";line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;" +
       "background:radial-gradient(70% 45% at 50% 0%,rgba(255,207,253,.16),transparent 70%),radial-gradient(60% 50% at 50% 62%,rgba(255,247,210,.07),transparent 70%),linear-gradient(180deg,#3a393d 0%,var(--ink) 38%,var(--deep) 100%)}",
     ".fcdv::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 80% at 50% 50%,transparent 55%,rgba(0,0,0,.35) 100%)}",
@@ -132,11 +132,11 @@
 
     root.innerHTML =
       '<div class="wrap">' +
-      '<p class="logo" aria-label="Método RHS"><span class="t">método</span><span class="b">RHS<i>.</i></span></p><br>' +
+      '<p class="logo" aria-label="Método RTV"><span class="t">método</span><span class="b">RTV<i>.</i></span></p><br>' +
       '<p class="chip">Para mujeres con trabajos exigentes y horarios irregulares <b aria-hidden="true">→</b></p>' +
       "<h1>" + v.h1 + "</h1>" +
       '<p class="sub">' + v.sub + "</p>" +
-      '<div class="vid"><iframe src="' + VIMEO_SRC + '" title="Vídeo Método RHS" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>' +
+      '<div class="vid"><iframe src="' + VIMEO_SRC + '" title="Vídeo Método RTV" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>' +
       '<div class="pr" aria-live="polite"><div class="tt"><span><b class="pct">0 %</b> visto</span><span class="rest">Mira el vídeo completo para agendar</span></div><div class="bar"><i></i></div></div>' +
       '<section class="agenda" id="agendar" aria-labelledby="fcdv-ag"><h2 id="fcdv-ag">Si sientes que esto resuena contigo, <em>agenda una valoración gratuita</em> conmigo</h2>' +
       '<p class="nt">Gratis y sin compromiso · elige el día y la hora que mejor te vengan</p>' +

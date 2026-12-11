@@ -139,7 +139,7 @@ export async function POST(req: Request) {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: process.env.LEAD_EMAIL_FROM || "Quiz Método RHS <onboarding@resend.dev>",
+      from: process.env.LEAD_EMAIL_FROM || "Quiz Método RTV <onboarding@resend.dev>",
       to: DESTINO.split(",").map((s) => s.trim()).filter(Boolean),
       reply_to: l.email,
       subject: `Nueva lead del quiz: ${l.nombre} · freno: ${l.diagnostico?.freno || "—"}`,

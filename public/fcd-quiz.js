@@ -262,7 +262,7 @@
   var SANS = "var(--font-inter,Inter),-apple-system,BlinkMacSystemFont,sans-serif";
   var NUM = "var(--font-sora,Sora),sans-serif";
   var CSS = [
-    /* Paleta Método RHS: rosa #FFCFFD · beige #FFF7D2 · negro ceniza #343337 */
+    /* Paleta Método RTV: rosa #FFCFFD · beige #FFF7D2 · negro ceniza #343337 */
     ".fcdq{--rosa:#FFCFFD;--beige:#FFF7D2;--ink:#343337;--bg:#FFF7D2;--card:#FFFCEB;--tx:#343337;--mu:#57565b;--mu2:#6b6a6f;--ln:rgba(52,51,55,.14);--soft:rgba(52,51,55,.05);color:var(--tx);font-family:" + SANS + ";line-height:1.5;-webkit-font-smoothing:antialiased;max-width:560px;margin:0 auto;padding:0 18px;scroll-margin-top:12px}",
     ".fcdq *,.fcdq *::before,.fcdq *::after{box-sizing:border-box}",
     ".er-wrap .fcdq,.er-wrap.fcdq{padding-left:0;padding-right:0}",
@@ -472,7 +472,7 @@
 
   function mockups() {
     var filas = [["Alimentación", 64, "t-ok"], ["Entrenamiento", 18, "t-fr"], ["Hormonas y ciclo", 41, "t-mej"], ["Energía", 36, "t-mej"], ["Constancia", 47, "t-mej"]];
-    var c = '<div class="mc c"><div class="dots"><i></i><i></i><i></i>&nbsp;Método RHS · Diagnóstico</div><h4>Tu diagnóstico</h4>' +
+    var c = '<div class="mc c"><div class="dots"><i></i><i></i><i></i>&nbsp;Método RTV · Diagnóstico</div><h4>Tu diagnóstico</h4>' +
       '<div class="sc">' + ring(38) + "<p>Áreas analizadas <b>5</b><br>Tu mayor freno <b>Entrenamiento</b><br>Plan <b>12 semanas</b></p></div>" +
       '<p class="k">Tus áreas</p>' + filas.map(function (f) {
         var lbl = { "t-ok": "Sólido", "t-mej": "Mejorar", "t-fr": "Tu freno" }[f[2]];
@@ -533,7 +533,7 @@
         '<h2 class="q" style="margin-top:12px" tabindex="-1">' + esc(p.q) + "</h2>" + opcionesHTML(p, true) + "</div>" +
         '<div class="ticks"><span><i>✓</i> Diagnóstico al instante</span><span><i>✓</i> 100% gratis</span><span><i>✓</i> Sin llamada</span></div>' +
         '<p class="intro">' + Q.length + " preguntas sobre tu cuerpo, tus hábitos y tu objetivo, unos 2 minutos. Te digo qué te está frenando, qué hacer y tu plan para las próximas 12 semanas.</p>" +
-        '<p class="basado">Basado en el Método RHS, lo que aplico con mis clientas 1:1.</p>' +
+        '<p class="basado">Basado en el Método RTV, lo que aplico con mis clientas 1:1.</p>' +
         "</section>";
     }
 
@@ -743,7 +743,7 @@
     var nom = String(nombre || "").trim().split(/\s+/)[0] || "";
     if (nom) nom = nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase();
     var L2 = [];
-    L2.push("Hola" + (nom ? " " + nom : "") + ", aquí tienes tu plan personalizado del Método RHS:");
+    L2.push("Hola" + (nom ? " " + nom : "") + ", aquí tienes tu plan personalizado del Método RTV:");
     L2.push("");
     L2.push("Tu puntuación: " + p.media + "/100. Tu mayor freno: " + p.areaNombre.toLowerCase() + ".");
     L2.push("");

@@ -14,7 +14,7 @@ export default function QuizClient() {
   return (
     <main className="er-page rhs">
       <header className="er-logo">
-        <p aria-label="Método RHS"><span className="t">método</span><span className="b">RHS<i>.</i></span></p>
+        <p aria-label="Método RTV"><span className="t">método</span><span className="b">RTV<i>.</i></span></p>
       </header>
 
       <div data-fcd="quiz" style={{ minHeight: "80vh" }} />
