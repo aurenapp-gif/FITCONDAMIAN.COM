@@ -31,7 +31,7 @@
   var VARIANTES = {
     a: {
       h1: 'Consigue el <em>físico que deseas</em> sin tener que cambiar tu vida, aunque trabajes a turnos, tengas jornadas interminables y apenas encuentres tiempo para ti.',
-      sub: "Así volverás a tener energía y recuperar tu esencia, para disfrutar de tus días libres sin sentir que vives en batería baja constantemente."
+      sub: "Recuperando tu energía para volver a disfrutar de tus días libres, sin sentir que tu cuerpo está agotado constantemente."
     },
     b: {
       h1: 'Cómo volver a sentirte <em>atractiva</em>, ponerte de nuevo esa ropa que tanto te gustaba y verte en el espejo como hace 10 años, con una metodología adaptada a los cambios hormonales de tu cuerpo',
