@@ -14,9 +14,9 @@ const VIEJO_MIN = 30; // al abrir, si los datos tienen más de 30 minutos, se re
 export default async function Panel() {
   const listo = almacenListo();
   const conNinjo = ninjoListo();
-  if (listo && conNinjo) {
+  if (listo) {
     const meta = await leer<Record<string, string>>("meta", {});
-    const edad = meta.agendas ? (Date.now() - new Date(meta.agendas).getTime()) / 60000 : Infinity;
+    const edad = meta.perfil ? (Date.now() - new Date(meta.perfil).getTime()) / 60000 : Infinity;
     if (edad > VIEJO_MIN) {
       await Promise.race([ejecutar("apertura", false).catch(() => null), new Promise((r) => setTimeout(r, 12000))]);
     }

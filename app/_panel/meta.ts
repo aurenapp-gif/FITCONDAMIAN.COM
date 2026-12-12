@@ -221,3 +221,12 @@ export async function pruebaDMs() {
   } catch (e) { out.via_ig_error = String(e).slice(0, 200); }
   return out;
 }
+
+// Perfil y últimas publicaciones de Instagram directamente de Meta (sin depender del setter).
+export async function perfilMeta(): Promise<{ username?: string; followers_count: number; media_count?: number }> {
+  return graph(await idInstagram(), { fields: "username,followers_count,media_count" });
+}
+export async function publicacionesMeta(n = 30): Promise<{ id: string; permalink?: string; timestamp?: string; media_type?: string; caption?: string; like_count?: number; comments_count?: number }[]> {
+  const r = await graph<{ data: { id: string; permalink?: string; timestamp?: string; media_type?: string; caption?: string; like_count?: number; comments_count?: number }[] }>(`${await idInstagram()}/media`, { fields: "id,permalink,timestamp,media_type,caption,like_count,comments_count", limit: String(n) });
+  return r.data || [];
+}

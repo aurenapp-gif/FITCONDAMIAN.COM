@@ -6,8 +6,9 @@ export const AGENTE = "01a0c9dc-7bd0-703c-892f-392b73fbdd0e"; // Damián — Set
 
 let cache: { token: string; exp: number } | null = null;
 
+// Ninjo ya no es el setter (ahora es The Collie): solo se usa si se vuelve a activar con NINJO_ACTIVO=1.
 export function ninjoListo(): boolean {
-  return Boolean(process.env.NINJO_EMAIL && process.env.NINJO_PASSWORD);
+  return process.env.NINJO_ACTIVO === "1" && Boolean(process.env.NINJO_EMAIL && process.env.NINJO_PASSWORD);
 }
 
 async function token(): Promise<string> {

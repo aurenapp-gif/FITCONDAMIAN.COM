@@ -1252,8 +1252,8 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
           ))}
         </nav>
         <div className="pn-side-pie">
-          <span>Ninjo {conexiones.ninjo ? "conectado" : "sin conectar"}</span>
-          <span>Datos {hace(datos.meta.agendas)}</span>
+          <span>Setter IA (The Collie): pendiente de conectar</span>
+          <span>Datos {hace(datos.meta.perfil)}</span>
           <button type="button" className="pn-link" onClick={salir}>Salir</button>
         </div>
       </aside>
@@ -1269,7 +1269,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             <div className="pn-chips" role="group" aria-label="Periodo">
               {PERIODOS.map((p) => <button key={p} type="button" aria-pressed={periodo === p} onClick={() => setPeriodo(p)}>{p === "mes" ? "Este mes" : `${p} d`}</button>)}
             </div>
-            <button type="button" className="pn-btn" disabled={!!actualizando || !conexiones.ninjo} onClick={() => actualizar(true)}>{actualizando ? "Actualizando…" : "↻ Actualizar"}</button>
+            <button type="button" className="pn-btn" disabled={!!actualizando} onClick={() => actualizar(true)}>{actualizando ? "Actualizando…" : "↻ Actualizar"}</button>
             <span className="pn-avatar" aria-hidden="true">D</span>
           </div>
         </header>
@@ -2387,7 +2387,9 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             <Seccion titulo="Conexiones">
               <div className="pn-conex">
                 {[
-                  { n: "Ninjo", ok: conexiones.ninjo, t: "Conversaciones, embudo, agendas, seguidores y publicaciones", e: conexiones.ninjo ? `Conectado · ${hace(datos.meta.agendas)}` : "Falta el usuario de Ninjo en Vercel" },
+                  { n: "Setter IA (The Collie)", ok: false, t: "Conversaciones del setter, embudo, ofertas y datos", e: `Pendiente de conectar · datos guardados hasta ${hace(datos.meta.embudo)}` },
+                  { n: "Mensajes de Instagram (Meta)", ok: false, t: "Todos los DMs en tiempo real, los mande quien los mande (setter IA o tú)", e: "Falta el permiso instagram_manage_messages en el token de Meta" },
+                  { n: "Calendario de GoHighLevel", ok: false, t: "Llamadas agendadas, asistencia y resultados", e: `Pendiente de conectar directamente · agendas guardadas hasta ${hace(datos.meta.agendas)}` },
                   { n: "Meta Ads", ok: conexiones.meta, t: "Gasto, coste por seguidor, por conversación, por agenda y por venta", e: conexiones.meta ? `Conectado · ${hace(datos.meta.anuncios)}` : "Pendiente de conectar" },
                   { n: "Estadísticas de Instagram", ok: conexiones.meta, t: "Visualizaciones, alcance, guardados y seguidores por publicación; seguidores nuevos al día", e: conexiones.meta ? `Conectado · ${hace(datos.instagram?.leido)}` : "Pendiente de conectar" },
                   { n: "Hotmart", ok: Boolean(conexiones.hotmart), t: "Ventas y facturación automáticas", e: conexiones.hotmart ? `Conectado · ${hace(datos.meta.ventas)}` : "Pendiente de conectar" },

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { cronCorrecto } from "../../../_panel/auth";
-import { ninjoListo } from "../../../_panel/ninjo";
 import { ejecutar } from "../../../_panel/sincronizar";
 import { almacenListo } from "../../../_panel/store";
 
@@ -14,7 +13,7 @@ export async function GET(req: Request) {
   if (!cronCorrecto(req)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  if (!almacenListo() || !ninjoListo()) return NextResponse.json({ error: "Falta configurar el almacén o el acceso a Ninjo" }, { status: 503 });
+  if (!almacenListo()) return NextResponse.json({ error: "Falta configurar el almacén" }, { status: 503 });
   const q = new URL(req.url).searchParams;
   // ?dias=N recalcula el embudo N días atrás (máx. 400); ?historico=1 relee todo el histórico de Meta Ads.
   const informe = await ejecutar("cron", q.get("solo") !== "rapida", Number(q.get("dias")) || 21, q.get("historico") === "1");

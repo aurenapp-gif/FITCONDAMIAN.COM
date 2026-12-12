@@ -1,7 +1,7 @@
 // Lee Ninjo y guarda en el almacén del panel. Lo usan el cron diario, el botón "Actualizar" y la apertura del panel.
-import { AGENTE, enParalelo, ninjo, ninjoHerramienta, ninjoHerramientaTextos } from "./ninjo";
+import { AGENTE, enParalelo, ninjo, ninjoHerramienta, ninjoHerramientaTextos, ninjoListo } from "./ninjo";
 import { guardar, guardarImagen, leer, marcarSync } from "./store";
-import { anunciosMeta, competenciaMeta, creativosMeta, historiasMeta, instagramMeta, metaListo, seguidoresDetalle, type Creativo, type Historia } from "./meta";
+import { anunciosMeta, competenciaMeta, creativosMeta, historiasMeta, instagramMeta, metaListo, perfilMeta, publicacionesMeta, seguidoresDetalle, type Creativo, type Historia } from "./meta";
 import { hotmartListo, stripeListo, type Venta, ventasHotmart, ventasStripe } from "./ventas";
 
 const fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -19,9 +19,28 @@ const offsetMadrid = (dia: string) => {
 // ---------- Actualización rápida ----------
 type Schedule = { schedule_id: string; contact_id?: string; email?: string; datetime: string; created_at: string; status: string; source?: string; name?: string; first_name?: string; last_name?: string; instagram_username?: string; phone_number?: string; agent_id?: string | null };
 
-export async function syncRapida(): Promise<Record<string, number | string>> {
+// Perfil, foto diaria de seguidores y publicaciones: directamente de Instagram (Meta).
+export async function syncPerfil(): Promise<Record<string, number | string>> {
   const res: Record<string, number | string> = {};
   const hoy = diaMadrid(new Date());
+  const p = await perfilMeta();
+  await guardar("perfil", { cuenta: p.username, seguidores: p.followers_count, publicaciones: p.media_count }); await marcarSync("perfil");
+  const seg = await leer<Record<string, unknown>>("seguidores", {});
+  seg[hoy] = { fecha: hoy, seguidores: p.followers_count, publicaciones: p.media_count };
+  await guardar("seguidores", seg); await marcarSync("seguidores"); res.seguidores = p.followers_count;
+  const tipos: Record<string, string> = { VIDEO: "Reel", CAROUSEL_ALBUM: "Carrusel", IMAGE: "Foto" };
+  const publicaciones = (await publicacionesMeta(30)).map((x) => {
+    const m = String(x.permalink || "").match(/instagram\.com\/(?:reel|p|tv)\/([A-Za-z0-9_-]+)/);
+    return { id: x.id, codigo: m ? m[1] : x.id, fecha: x.timestamp, tipo: tipos[x.media_type || ""] || x.media_type || "", texto: String(x.caption || "").replace(/\s+/g, " ").slice(0, 90), enlace: x.permalink || "", likes: x.like_count || 0, comentarios: x.comments_count || 0 };
+  });
+  await guardar("publicaciones", publicaciones); await marcarSync("publicaciones"); res.publicaciones = publicaciones.length;
+  return res;
+}
+
+// Antiguo setter (Ninjo): agendas y orígenes. Ya no se usa; se mantiene solo por si vuelve a hacer falta.
+export async function syncRapida(): Promise<Record<string, number | string>> {
+  const res: Record<string, number | string> = {};
+  const hoy = diaMadrid(new Date()); void hoy;
 
   // Agendas (todas las páginas)
   const todas: Schedule[] = [];
@@ -40,22 +59,6 @@ export async function syncRapida(): Promise<Record<string, number | string>> {
     };
   });
   await guardar("agendas", agendas); await marcarSync("agendas"); res.agendas = agendas.length;
-
-  // Perfil y foto diaria de seguidores
-  const p = await ninjo<{ username?: string; followers_count: number; media_count?: number }>("/api/v1/instagram-profile");
-  await guardar("perfil", { cuenta: p.username, seguidores: p.followers_count, publicaciones: p.media_count }); await marcarSync("perfil");
-  const seg = await leer<Record<string, unknown>>("seguidores", {});
-  seg[hoy] = { fecha: hoy, seguidores: p.followers_count, publicaciones: p.media_count };
-  await guardar("seguidores", seg); await marcarSync("seguidores"); res.seguidores = p.followers_count;
-
-  // Publicaciones
-  const tipos: Record<string, string> = { VIDEO: "Reel", CAROUSEL_ALBUM: "Carrusel", IMAGE: "Foto" };
-  const posts = await ninjo<{ posts: { id: string; permalink?: string; timestamp?: string; media_type?: string; caption?: string; like_count?: number; comments_count?: number }[] }>("/api/v1/instagram-posts", { query: { limit: 30 } });
-  const publicaciones = (posts.posts || []).map((x) => {
-    const m = String(x.permalink || "").match(/instagram\.com\/(?:reel|p|tv)\/([A-Za-z0-9_-]+)/);
-    return { id: x.id, codigo: m ? m[1] : x.id, fecha: x.timestamp, tipo: tipos[x.media_type || ""] || x.media_type || "", texto: String(x.caption || "").replace(/\s+/g, " ").slice(0, 90), enlace: x.permalink || "", likes: x.like_count || 0, comentarios: x.comments_count || 0 };
-  });
-  await guardar("publicaciones", publicaciones); await marcarSync("publicaciones"); res.publicaciones = publicaciones.length;
 
   // Origen de las conversaciones del setter
   const nombres: Record<string, string> = { "Organic DM": "DM orgánico", Comment: "Comentario", "Story Reply": "Respuesta a historia" };
@@ -511,11 +514,13 @@ export async function syncHistorias(): Promise<Record<string, number | string>> 
 export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, historico = false): Promise<Record<string, unknown>> {
   const informe: Record<string, unknown> = { via, inicio: new Date().toISOString() };
   try {
-    informe.rapida = await syncRapida();
+    // Cada fuente va por separado: si una falla, las demás se siguen actualizando.
+    try { informe.perfil = await syncPerfil(); } catch (e) { informe.perfil = { error: e instanceof Error ? e.message : String(e) }; }
+    if (ninjoListo()) { try { informe.rapida = await syncRapida(); } catch (e) { informe.rapida = { error: e instanceof Error ? e.message : String(e) }; } }
     try { informe.meta = await syncMeta(historico); } catch (e) { informe.meta = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.historias = await syncHistorias(); } catch (e) { informe.historias = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.ventas = await syncVentas(); } catch (e) { informe.ventas = { error: e instanceof Error ? e.message : String(e) }; }
-    if (completo) informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo)));
+    if (completo && ninjoListo()) { try { informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo))); } catch (e) { informe.embudo = { error: e instanceof Error ? e.message : String(e) }; } }
     informe.ok = true;
   } catch (e) {
     informe.ok = false;
