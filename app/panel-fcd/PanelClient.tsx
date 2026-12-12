@@ -310,7 +310,8 @@ function FilaBarra({ etiqueta, valor, max, derecha, tono = "neutro", sub }: { et
 // ---------- Panel ----------
 export default function PanelClient({ datos, almacen, conexiones }: { datos: Datos; almacen: boolean; conexiones: Conexiones }) {
   const [pestana, setPestana] = useState<Pestana>("resumen");
-  const [periodo, setPeriodo] = useState<number | "mes">("mes");
+  // Periodo: "mes", N días hacia atrás o una semana concreta ("sem:AAAA-MM-DD", su lunes).
+  const [periodo, setPeriodo] = useState<number | "mes" | string>("mes");
   const [origen, setOrigen] = useState<"todas" | Origen>("todas");
   const [resultados, setResultados] = useState<Record<string, Resultado>>(datos.resultados || {});
   const [error, setError] = useState("");
@@ -326,9 +327,16 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   const irA = (p: Pestana) => { setPestana(p); history.replaceState(null, "", `#${p}`); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const hoy = hoyMadrid();
-  const desde = periodo === "mes" ? `${hoy.slice(0, 8)}01` : sumarDias(hoy, -periodo);
-  const dias = Math.max(1, Math.round((Date.parse(`${hoy}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 864e5));
-  const nombrePeriodo = periodo === "mes" ? `en ${MESES_LARGOS[Number(hoy.slice(5, 7)) - 1]}` : `en los últimos ${periodo} días`;
+  const esSemana = typeof periodo === "string" && periodo.startsWith("sem:");
+  const desde = esSemana ? String(periodo).slice(4) : periodo === "mes" ? `${hoy.slice(0, 8)}01` : sumarDias(hoy, -Number(periodo));
+  const finSemana = esSemana ? sumarDias(desde, 6) : "";
+  // tope: límite superior de los filtros (sin límite en los periodos hasta hoy, para incluir llamadas futuras); hasta: último día de las series.
+  const tope = esSemana ? finSemana : "9999-12-31";
+  const hasta = esSemana && finSemana < hoy ? finSemana : hoy;
+  const dias = esSemana ? Math.max(1, Math.round((Date.parse(`${hasta}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 864e5) + 1) : Math.max(1, Math.round((Date.parse(`${hoy}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 864e5));
+  const nombrePeriodo = esSemana ? `en la semana del ${dia(desde)} al ${dia(finSemana)}${finSemana > hoy ? " (en curso)" : ""}` : periodo === "mes" ? `en ${MESES_LARGOS[Number(hoy.slice(5, 7)) - 1]}` : `en los últimos ${periodo} días`;
+  const lunesHoy = (() => { const d = new Date(`${hoy}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+  const semanasElegibles = Array.from({ length: 60 }, (_, i) => sumarDias(lunesHoy, -7 * i));
 
   // ----- Llamadas -----
   const [manuales, setManuales] = useState<Venta[]>(datos.ventasManuales || []);
@@ -381,12 +389,12 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
         return { ...a, pasada: new Date(a.fecha).getTime() < ahora, asistio, vendido, importe, auto: Boolean(auto && !(r && r.vendido)) };
     };
   }, [resultados, ventaDeLlamada]);
-  const llamadas = useMemo(() => datos.agendas.filter((a) => a.estado !== "CANCELLED" && String(a.fecha).slice(0, 10) >= desde).map(evaluar), [datos.agendas, desde, evaluar]);
+  const llamadas = useMemo(() => datos.agendas.filter((a) => a.estado !== "CANCELLED" && String(a.fecha).slice(0, 10) >= desde && String(a.fecha).slice(0, 10) <= tope).map(evaluar), [datos.agendas, desde, tope, evaluar]);
 
   const [valores, setValores] = useState<Record<string, number>>(datos.valoresVenta || {});
   const claveCli = (v: Venta) => String(v.email || v.id).toLowerCase();
   const ventasPeriodo = useMemo(() => {
-    const lista = cobradas.filter((v) => String(v.fecha).slice(0, 10) >= desde).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+    const lista = cobradas.filter((v) => String(v.fecha).slice(0, 10) >= desde && String(v.fecha).slice(0, 10) <= tope).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
     const emailsLlamada = new Set(datos.agendas.map((a) => String(a.email || "").toLowerCase()).filter(Boolean));
     const bruto = lista.reduce((s, v) => s + v.importe, 0); // lo que pagaron las clientas en el periodo
     const total = lista.reduce((s, v) => s + netoDe(v), 0); // cash collect: lo que te llega tras comisiones
@@ -429,14 +437,14 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
       if (c.cobros[0].fuente !== "hotmart") { const e = estimar(c.base); if (e && e.valor >= c.cobrado) return { valor: e.valor, fuente: `estimado: ${e.n} cuotas de ${Math.round(c.base)} €` }; }
       return { valor: c.cobrado, fuente: "cobrado" };
     };
-    const nuevas = ventasAgr.filter((c) => String(c.primero).slice(0, 10) >= desde)
+    const nuevas = ventasAgr.filter((c) => String(c.primero).slice(0, 10) >= desde && String(c.primero).slice(0, 10) <= tope)
       .map((c) => { const v = valorDe(c); return { ...c, valor: v.valor, fuente: v.fuente, pendiente: Math.max(0, v.valor - c.cobrado), netoCobrado: c.cobros.reduce((t, x) => t + netoDe(x), 0) }; })
       .sort((a, b) => (a.primero < b.primero ? 1 : -1));
     // Ventas cerradas en llamadas del periodo, con importe, sin ningún cobro registrado (pendientes de cobrar del todo).
     const emailsCobro = new Set(cobradas.map((v) => String(v.email || "").toLowerCase()).filter(Boolean));
     const sinCobro = datos.agendas.filter((a) => {
       const r = resultados[a.id]; const em = String(a.email || "").toLowerCase();
-      return String(a.fecha).slice(0, 10) >= desde && a.estado !== "CANCELLED" && r && r.vendido === "si" && typeof r.importe === "number" && r.importe > 0 && !(em && emailsCobro.has(em)) && !cobradas.some((v) => v.agendaId === a.id);
+      return String(a.fecha).slice(0, 10) >= desde && String(a.fecha).slice(0, 10) <= tope && a.estado !== "CANCELLED" && r && r.vendido === "si" && typeof r.importe === "number" && r.importe > 0 && !(em && emailsCobro.has(em)) && !cobradas.some((v) => v.agendaId === a.id);
     }).map((a) => ({ id: a.id, nombre: a.nombre, fecha: a.fecha, valor: resultados[a.id].importe as number }));
     const facturacion = nuevas.reduce((t, c) => t + c.valor, 0) + sinCobro.reduce((t, x) => t + x.valor, 0);
     const pendiente = nuevas.reduce((t, c) => t + c.pendiente, 0) + sinCobro.reduce((t, x) => t + x.valor, 0);
@@ -457,7 +465,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
       bruto: Math.round(bruto), comisionesPeriodo: Math.round(bruto - total), brutoNuevas: Math.round(brutoNuevas),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cobradas, desde, datos.agendas, resultados, valores, comisiones]);
+  }, [cobradas, desde, tope, datos.agendas, resultados, valores, comisiones]);
 
   // ---------- KPIs diarios (misma estructura que la hoja «KPIs Funnel Instagram») ----------
   const [mesKpi, setMesKpi] = useState(hoy.slice(0, 7));
@@ -537,7 +545,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   }
 
   const ventas = useMemo(() => {
-    const reservadas = datos.agendas.filter((a) => String(a.reservada).slice(0, 10) >= desde);
+    const reservadas = datos.agendas.filter((a) => String(a.reservada).slice(0, 10) >= desde && String(a.reservada).slice(0, 10) <= tope);
     const pasadas = llamadas.filter((l) => l.pasada);
     const vinieron = pasadas.filter((l) => l.asistio === "si");
     const noVinieron = pasadas.filter((l) => l.asistio === "no").length;
@@ -555,10 +563,10 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
       facturacion: Math.round(facturacion), ticket: conImporte ? Math.round(facturacion / conImporte) : null,
       proximas: llamadas.filter((l) => !l.pasada).length,
     };
-  }, [datos.agendas, llamadas, desde]);
+  }, [datos.agendas, llamadas, desde, tope]);
 
   // ----- Embudo por día de entrada -----
-  const diasEmbudo = useMemo(() => Object.values(datos.embudo).filter((d) => d.fecha >= desde).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)), [datos.embudo, desde]);
+  const diasEmbudo = useMemo(() => Object.values(datos.embudo).filter((d) => d.fecha >= desde && d.fecha <= tope).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)), [datos.embudo, desde, tope]);
 
   const calcularEmbudo = useMemo(() => (ors: Origen[]) => {
     const suma = (k: string) => diasEmbudo.reduce((t, d) => t + ors.reduce((u, o) => u + num(d[`${o}_${k}`]), 0), 0);
@@ -635,7 +643,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   const tasaContestacion = ratio(aperturasResp, aperturasEnviadas);
 
   // ----- Series diarias para mini-gráficos -----
-  const serieDias = useMemo(() => { const out: string[] = []; for (let d = desde; d <= hoy; d = sumarDias(d, 1)) out.push(d); return out; }, [desde, hoy]);
+  const serieDias = useMemo(() => { const out: string[] = []; for (let d = desde; d <= hasta; d = sumarDias(d, 1)) out.push(d); return out; }, [desde, hasta]);
   const porDia = (fn: (d: string) => number) => serieDias.map(fn);
   const embPorFecha = useMemo(() => new Map(aperturas.filas.map((f) => [f.fecha, f])), [aperturas.filas]);
   const sparkEntran = porDia((d) => embPorFecha.get(d)?.entran || 0);
@@ -676,23 +684,23 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   const semanas = useMemo(() => {
     const lunes = (iso: string) => { const d = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
     const m = new Map<string, { x: string; cerradas: number; nocerradas: number; novino: number; pendiente: number }>();
-    for (let s = lunes(desde); s <= hoy; s = sumarDias(s, 7)) m.set(s, { x: s, cerradas: 0, nocerradas: 0, novino: 0, pendiente: 0 });
+    for (let s = lunes(desde); s <= hasta; s = sumarDias(s, 7)) m.set(s, { x: s, cerradas: 0, nocerradas: 0, novino: 0, pendiente: 0 });
     llamadas.filter((l) => l.pasada).forEach((l) => {
       const k = m.get(lunes(l.fecha)); if (!k) return;
       if (l.vendido === "si") k.cerradas++; else if (l.vendido === "no") k.nocerradas++; else if (l.asistio === "no") k.novino++; else k.pendiente++;
     });
     return Array.from(m.values());
-  }, [llamadas, desde, hoy]);
+  }, [llamadas, desde, hasta]);
 
   const seguidoresNeto = useMemo(() => {
-    const f = Object.values(datos.seguidores).filter((x) => x.fecha >= desde).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+    const f = Object.values(datos.seguidores).filter((x) => x.fecha >= desde && x.fecha <= tope).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
     return f.length > 1 ? f[f.length - 1].seguidores - f[0].seguidores : null;
-  }, [datos.seguidores, desde]);
+  }, [datos.seguidores, desde, tope]);
 
   // ----- Anuncios (Meta) -----
   const igDia = useMemo(() => datos.instagram?.seguidores_dia || {}, [datos.instagram]);
   const anuncios = useMemo(() => {
-    const filas = (datos.anuncios?.filas || []).filter((f) => f.fecha >= desde && f.fecha <= hoy);
+    const filas = (datos.anuncios?.filas || []).filter((f) => f.fecha >= desde && f.fecha <= hasta);
     const porDiaM = new Map<string, { gasto: number; clics: number; impresiones: number }>();
     const porAnuncio = new Map<string, { anuncio: string; campana: string; gasto: number; impresiones: number; alcance: number; clics: number; dias: Set<string>; ultimo: string }>();
     const porCampana = new Map<string, { campana: string; gasto: number; impresiones: number; clics: number; anuncios: Set<string>; dias: Set<string> }>();
@@ -707,14 +715,14 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     const gasto = filas.reduce((t, f) => t + f.gasto, 0);
     const impresiones = filas.reduce((t, f) => t + f.impresiones, 0);
     const clics = filas.reduce((t, f) => t + f.clics, 0);
-    const diasIg = Object.keys(igDia).filter((d) => d >= desde && d <= hoy);
+    const diasIg = Object.keys(igDia).filter((d) => d >= desde && d <= hasta);
     const seguidoresIg = diasIg.reduce((t, d) => t + num(igDia[d]), 0);
     return {
       gasto, impresiones, clics, seguidoresIg, diasIg: diasIg.length, porDia: porDiaM,
       anuncios: Array.from(porAnuncio.values()).filter((a) => a.gasto > 0).sort((a, b) => b.gasto - a.gasto),
       campanas: Array.from(porCampana.values()).filter((c) => c.gasto > 0).sort((a, b) => b.gasto - a.gasto),
     };
-  }, [datos.anuncios, igDia, desde, hoy]);
+  }, [datos.anuncios, igDia, desde, hasta]);
   const hayAnuncios = Boolean(datos.anuncios?.filas?.length);
 
   // ----- Gastos (editables) prorrateados al periodo -----
@@ -723,9 +731,9 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     const diasEntre = (a: string, b: string) => Math.max(0, Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5) + 1);
     const lineas = gastos.map((g) => {
       let imp = 0;
-      if (g.tipo === "puntual") imp = g.fecha && g.fecha >= desde && g.fecha <= hoy ? g.importe : 0;
+      if (g.tipo === "puntual") imp = g.fecha && g.fecha >= desde && g.fecha <= hasta ? g.importe : 0;
       else if (g.desde) {
-        const ini = g.desde > desde ? g.desde : desde, fin = g.hasta && g.hasta < hoy ? g.hasta : hoy;
+        const ini = g.desde > desde ? g.desde : desde, fin = g.hasta && g.hasta < hasta ? g.hasta : hasta;
         imp = ini <= fin ? (g.importe * 12 / 365) * diasEntre(ini, fin) : 0;
       }
       return { g, imp };
@@ -735,7 +743,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     const porCat: Record<string, { total: number; captacion: number }> = {};
     lineas.forEach((l) => { const c = (porCat[l.g.categoria] ||= { total: 0, captacion: 0 }); c.total += l.imp; if (l.g.captacion) c.captacion += l.imp; });
     return { lineas, total, captacion, porCat };
-  }, [gastos, desde, hoy]);
+  }, [gastos, desde, hasta]);
   const [incluirGastos, setIncluirGastos] = useState(true);
   const costeCaptacion = anuncios.gasto + gastosPeriodo.captacion;
   const baseCoste = incluirGastos ? costeCaptacion : anuncios.gasto;
@@ -1154,7 +1162,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   const agendasPorContacto = new Map<string, Agenda[]>();
   datos.agendas.forEach((a) => { if (!a.contacto) return; agendasPorContacto.set(a.contacto, [...(agendasPorContacto.get(a.contacto) || []), a]); });
   const ETAPAS = ["Entró", "Respondió", "Llegó al final", "Dio sus datos", "Agendó llamada", "Vino", "Compró"];
-  const recorridosLista = Object.entries(datos.recorridos || {}).filter(([, r]) => String(r.entrada).slice(0, 10) >= desde).map(([id, r]) => {
+  const recorridosLista = Object.entries(datos.recorridos || {}).filter(([, r]) => String(r.entrada).slice(0, 10) >= desde && String(r.entrada).slice(0, 10) <= tope).map(([id, r]) => {
     const ags = (agendasPorContacto.get(id) || []).slice().sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
     const ag = ags.find((a) => a.estado !== "CANCELLED") || ags[0];
     const l = ag ? evaluar(ag) : null;
@@ -1168,7 +1176,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
   // Gasto en anuncios por tema (según el nombre de la campaña, del anuncio y su texto) en el periodo.
   const temaAnuncio = (f: { anuncio_id: string; campana: string; anuncio: string }) => temaDeTexto(`${f.campana} ${f.anuncio} ${datos.creativos?.anuncios?.[f.anuncio_id]?.texto || ""}`) || "Sin identificar";
   const gastoPorTema = new Map<string, number>(); const anunciosPorTema = new Map<string, Set<string>>();
-  (datos.anuncios?.filas || []).filter((f) => f.fecha >= desde && f.fecha <= hoy).forEach((f) => { const t = temaAnuncio(f); gastoPorTema.set(t, (gastoPorTema.get(t) || 0) + f.gasto); if (f.gasto > 0) { const st = anunciosPorTema.get(t) || new Set<string>(); st.add(f.campana); anunciosPorTema.set(t, st); } });
+  (datos.anuncios?.filas || []).filter((f) => f.fecha >= desde && f.fecha <= hasta).forEach((f) => { const t = temaAnuncio(f); gastoPorTema.set(t, (gastoPorTema.get(t) || 0) + f.gasto); if (f.gasto > 0) { const st = anunciosPorTema.get(t) || new Set<string>(); st.add(f.campana); anunciosPorTema.set(t, st); } });
   const porTema = Array.from(recorridosLista.reduce((m, r) => {
     const t = temaRec(r); const x = m.get(t) || { tema: t, entraron: 0, respondieron: 0, agendaron: 0, vinieron: 0, compraron: 0, facturado: 0, dicenVideo: 0 };
     x.entraron++; if (r.respondio) x.respondieron++; if (r.ag && !r.cancelada) x.agendaron++; if (r.l?.asistio === "si") x.vinieron++; if (r.venta) { x.compraron++; x.facturado += r.importe; }
@@ -1268,6 +1276,14 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
           <div className="pn-top-acc">
             <div className="pn-chips" role="group" aria-label="Periodo">
               {PERIODOS.map((p) => <button key={p} type="button" aria-pressed={periodo === p} onClick={() => setPeriodo(p)}>{p === "mes" ? "Este mes" : `${p} d`}</button>)}
+            </div>
+            <div className="pn-semana" role="group" aria-label="Semana concreta">
+              {esSemana && <button type="button" className="pn-link" aria-label="Semana anterior" onClick={() => setPeriodo(`sem:${sumarDias(desde, -7)}`)}>‹</button>}
+              <select aria-label="Elegir una semana" value={esSemana ? String(periodo) : ""} onChange={(ev) => ev.target.value && setPeriodo(ev.target.value)}>
+                <option value="">Elegir semana…</option>
+                {semanasElegibles.map((l) => <option key={l} value={`sem:${l}`}>{l === lunesHoy ? "Esta semana" : l === sumarDias(lunesHoy, -7) ? "Semana pasada" : `Semana del ${dia(l)} al ${dia(sumarDias(l, 6))}`}</option>)}
+              </select>
+              {esSemana && desde < lunesHoy && <button type="button" className="pn-link" aria-label="Semana siguiente" onClick={() => setPeriodo(`sem:${sumarDias(desde, 7)}`)}>›</button>}
             </div>
             <button type="button" className="pn-btn" disabled={!!actualizando} onClick={() => actualizar(true)}>{actualizando ? "Actualizando…" : "↻ Actualizar"}</button>
             <span className="pn-avatar" aria-hidden="true">D</span>
@@ -1573,7 +1589,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
           const diaH = (iso: string) => fmtDia.format(new Date(iso));
           const horaH = (iso: string) => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
           const todas = Object.values(datos.historias || {}).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
-          const lista = todas.filter((h) => diaH(h.fecha) >= desde);
+          const lista = todas.filter((h) => diaH(h.fecha) >= desde && diaH(h.fecha) <= tope);
           const vistas = (h: HistoriaIG) => h.m.views || 0, alcance = (h: HistoriaIG) => h.m.reach || 0, resp = (h: HistoriaIG) => h.m.replies || 0;
           const salidas = (h: HistoriaIG) => h.nav?.tap_exit || 0;
           const tasa = (h: HistoriaIG) => (alcance(h) ? resp(h) / alcance(h) : 0);

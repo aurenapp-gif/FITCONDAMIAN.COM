@@ -546,3 +546,8 @@
 .pn-hist-mini { flex: none; width: 42px; height: 74px; border-radius: 8px; overflow: hidden; background: #eee; display: grid; place-items: center; color: #999; text-decoration: none; }
 .pn-hist-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pn-hist-tabla .pn-vivo { margin-left: 6px; }
+
+/* Selector de semana concreta */
+.pn-semana { display: inline-flex; align-items: center; gap: 4px; }
+.pn-semana select { font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 999px; border: 1px solid var(--pn-line); background: var(--pn-panel); color: var(--pn-ink); max-width: 100%; }
+.pn-semana .pn-link { font-size: 18px; padding: 2px 8px; line-height: 1; }
