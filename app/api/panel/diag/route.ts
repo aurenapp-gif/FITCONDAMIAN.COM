@@ -22,6 +22,30 @@ export async function GET(req: Request) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
   }
+  if (q._serie) {
+    // Series diarias completas para análisis (correos sustituidos por una huella, sin nombres).
+    const { createHash } = await import("crypto");
+    const h = (t?: string) => (t ? createHash("sha256").update(String(t).toLowerCase().trim()).digest("hex").slice(0, 12) : "");
+    const [ig, seg, ads, emb, ag, res, ve, vm, vx] = await Promise.all([
+      leer<Record<string, unknown>>("instagram", {}), leer<Record<string, unknown>>("seguidores", {}), leer<{ filas?: Record<string, unknown>[] }>("anuncios", {}),
+      leer<Record<string, Record<string, unknown>>>("embudo", {}), leer<Record<string, string>[]>("agendas", []), leer<Record<string, Record<string, unknown>>>("resultados", {}),
+      leer<Record<string, unknown>[]>("ventas", []), leer<Record<string, unknown>[]>("ventas_manuales", []), leer<Record<string, unknown>>("ventas_excluidas", {}),
+    ]);
+    const adsDia: Record<string, { gasto: number; seg: number; conv: number }> = {};
+    (ads.filas || []).forEach((f) => { const d = (adsDia[String(f.fecha)] ||= { gasto: 0, seg: 0, conv: 0 }); d.gasto += Number(f.gasto) || 0; d.seg += Number(f.seguidores) || 0; d.conv += Number(f.conversaciones) || 0; });
+    const ORIG = ["bienvenida", "saludo", "historia", "leadmagnet", "comentario", "palabra", "mensaje"];
+    return NextResponse.json({
+      ig: { seguidores_dia: ig.seguidores_dia, altas_dia: ig.altas_dia, bajas_dia: ig.bajas_dia },
+      total: Object.fromEntries(Object.entries(seg).map(([k, v]) => [k, (v as { seguidores?: number })?.seguidores ?? v])),
+      ads: adsDia,
+      embudo: Object.fromEntries(Object.entries(emb).map(([k, v]) => [k, { fuente: v.fuente || "ninjo", entran: ORIG.reduce((t, o) => t + (Number(v[`${o}_entran`]) || 0), 0), ...Object.fromEntries(ORIG.map((o) => [o, Number(v[`${o}_entran`]) || 0])), ap_b: v.ap_b, ap_b_resp: v.ap_b_resp, ap_s: v.ap_s, k_conv: v.k_conv, k_ofertas: v.k_ofertas, k_datos: v.k_datos }])),
+      agendas: ag.map((a) => ({ id: a.id, reservada: a.reservada, fecha: a.fecha, estado: a.estado, e: h(a.email), setter: a.setter, origen: a.origen })),
+      resultados: res,
+      ventas: ve.map((v) => ({ id: v.id, fuente: v.fuente, fecha: v.fecha, estado: v.estado, importe: v.importe, neto: v.neto, producto: v.producto, e: h(String(v.email || "")) })),
+      manuales: vm.map((v) => ({ ...v, email: undefined, nombre: undefined, e: h(String(v.email || "")) })),
+      excluidas: Object.keys(vx),
+    });
+  }
   if (q._resumen) {
     // Resumen diario desde una fecha: Instagram, anuncios, embudo de DMs, agendas y ventas (solo números).
     const desde = String(q._resumen);
