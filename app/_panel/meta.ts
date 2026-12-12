@@ -197,3 +197,27 @@ export async function historiasMeta(): Promise<{ historias: Historia[]; avisos: 
   }
   return { historias, avisos };
 }
+
+// Prueba de acceso a los mensajes directos de Instagram (API de conversaciones de Meta). Solo recuentos y permisos.
+export async function pruebaDMs() {
+  const out: Record<string, unknown> = {};
+  try {
+    const perm = await graph<{ data: { permission: string; status: string }[] }>("me/permissions");
+    out.permisos = (perm.data || []).filter((p) => p.status === "granted").map((p) => p.permission);
+  } catch (e) { out.permisos_error = String(e); }
+  const pags = await graph<{ data: { id: string; name: string; access_token?: string; instagram_business_account?: { id: string } }[] }>("me/accounts", { fields: "id,name,access_token,instagram_business_account" });
+  const pag = (pags.data || []).find((p) => p.instagram_business_account);
+  out.pagina = pag ? { nombre: pag.name, tiene_token: Boolean(pag.access_token) } : null;
+  if (!pag) return out;
+  const tk = pag.access_token || token();
+  try {
+    const c = await graph<{ data: { id: string; updated_time: string; messages?: { data: { created_time: string; from?: { id: string } }[] } }[]; paging?: { next?: string } }>(`${pag.id}/conversations`, { platform: "instagram", fields: "updated_time,messages.limit(3){created_time,from}", limit: "25", access_token: tk });
+    out.conversaciones = (c.data || []).length; out.mas_paginas = Boolean(c.paging?.next);
+    out.ultima = c.data?.[0]?.updated_time; out.mensajes_muestra = (c.data || []).reduce((t, x) => t + (x.messages?.data?.length || 0), 0);
+  } catch (e) { out.conversaciones_error = String(e); }
+  try {
+    const c2 = await graph<{ data: unknown[] }>(`${pags.data.find((p) => p.instagram_business_account)?.instagram_business_account?.id}/conversations`, { platform: "instagram", limit: "5", access_token: tk });
+    out.via_ig = (c2.data || []).length;
+  } catch (e) { out.via_ig_error = String(e).slice(0, 200); }
+  return out;
+}
