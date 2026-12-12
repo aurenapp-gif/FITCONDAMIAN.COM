@@ -1,5 +1,6 @@
 // Lee Ninjo y guarda en el almacén del panel. Lo usan el cron diario, el botón "Actualizar" y la apertura del panel.
 import { AGENTE, enParalelo, ninjo, ninjoHerramienta, ninjoHerramientaTextos, ninjoListo } from "./ninjo";
+import { createHash } from "crypto";
 import { guardar, guardarImagen, leer, marcarSync } from "./store";
 import { anunciosMeta, competenciaMeta, creativosMeta, historiasMeta, instagramMeta, metaListo, perfilMeta, publicacionesMeta, seguidoresDetalle, type Creativo, type Historia } from "./meta";
 import { ghlListo, syncGHL } from "./ghl";
@@ -823,11 +824,24 @@ export async function atribucionVentas(desde: string) {
     else if (ag?.email && porEmail.get(String(ag.email).toLowerCase())) { c = porEmail.get(String(ag.email).toLowerCase()); enlace = "agenda → correo escrito en el DM"; }
     else if (ag?.telefono && porTel.get(tel9(ag.telefono))) { c = porTel.get(tel9(ag.telefono)); enlace = "agenda → teléfono escrito en el DM"; }
     let origen = "", inicio = "", primer = "";
-    if (c) ({ origen, inicio, primer } = origenDe(c));
+    let reactivacion: { fecha: string; quien: string; texto: string } | undefined;
+    if (c) {
+      ({ origen, inicio, primer } = origenDe(c));
+      // Si la conversación estuvo parada 21 días o más antes de la venta, quién la volvió a abrir.
+      const ms = (c.messages || []).filter((m) => m.type !== "COMMENT" && String(m.sent_at) <= v.fecha).sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
+      for (let i = ms.length - 1; i > 0; i--) {
+        if (new Date(String(ms[i].sent_at)).getTime() - new Date(String(ms[i - 1].sent_at)).getTime() >= 21 * 864e5) {
+          const t = tipoApertura(ms[i].content || "");
+          reactivacion = { fecha: diaMadrid(String(ms[i].sent_at)), quien: ms[i].direction === "INBOUND" ? "ella (inbound)" : `nosotros (outbound${t === "s" ? ", mensaje a seguidora" : t === "h" ? ", reacción a historia" : t === "b" ? ", bienvenida" : ""})`, texto: String(ms[i].content || `[${ms[i].type}]`).replace(/\s+/g, " ").slice(0, 70) };
+          break;
+        }
+      }
+    }
     else if (ag && recorridos[ag.contacto]) { origen = recorridos[ag.contacto].origen; inicio = recorridos[ag.contacto].entrada; enlace = "agenda → recorrido guardado de Ninjo"; }
     const dias = inicio ? Math.round((new Date(v.fecha).getTime() - new Date(inicio).getTime()) / 864e5) : null;
     return { fecha: diaMadrid(v.fecha), importe: v.importe, producto: String(v.producto || "").slice(0, 50), fuente: v.fuente, agenda: Boolean(ag), agenda_reservada: ag ? diaMadrid(ag.reservada) : undefined,
       enlace: enlace || (ag ? "tiene agenda, sin conversación encontrada" : "sin conversación ni agenda"), origen: origen || "—", grupo: GRUPO[origen] || "Sin conversación de Instagram",
+      reactivacion, persona: email ? createHash("sha256").update(email).digest("hex").slice(0, 8) : undefined,
       inicio_conversacion: inicio ? diaMadrid(inicio) : undefined, dias_desde_primer_dm: dias, primer_mensaje: primer || undefined, u: c?.contact_username || ag?.instagram || undefined };
   });
   return { desde, ventas: salida };
