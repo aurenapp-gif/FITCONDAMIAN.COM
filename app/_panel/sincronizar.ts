@@ -778,3 +778,57 @@ export async function revisarOfertas(dias = 30) {
   });
   return { conversaciones: convs.length, marca_ninjo: final.size, soloNuestra, soloNinjo };
 }
+
+// ---------- Atribución de ventas a la conversación de Instagram ----------
+// Enlaza cada venta con su conversación (correo o teléfono escrito en el DM, agenda con su usuario/correo/teléfono, o nombre)
+// y clasifica cómo empezó esa conversación: bienvenida (seguidor nuevo), outbound (le escribimos primero) o inbound (escribió ella).
+const COBRADA = new Set(["APPROVED", "COMPLETE", "PAID"]);
+const GRUPO: Record<string, string> = { bienvenida: "Bienvenida", saludo: "Outbound", historia: "Outbound", mensaje: "Inbound", palabra: "Inbound", leadmagnet: "Inbound", comentario: "Inbound" };
+export async function atribucionVentas(desde: string) {
+  const convs = await conversacionesMeta("2024-01-01");
+  const [ventas, manuales, excluidas, agendas, recorridos] = await Promise.all([
+    leer<(Venta & { agendaId?: string })[]>("ventas", []), leer<(Venta & { agendaId?: string })[]>("ventas_manuales", []), leer<Record<string, unknown>>("ventas_excluidas", {}),
+    leer<{ id: string; contacto: string; email?: string; telefono?: string; instagram?: string; nombre?: string; reservada: string; fecha: string; estado: string }[]>("agendas", []),
+    leer<Record<string, { origen: string; entrada: string; u?: string }>>("recorridos", {}),
+  ]);
+  const norm = (t?: string) => sinAcentosTxt(String(t || "")).replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+  const tel9 = (t?: string) => String(t || "").replace(/\D/g, "").slice(-9);
+  const porEmail = new Map<string, Conversacion>(), porTel = new Map<string, Conversacion>(), porUsuario = new Map<string, Conversacion>();
+  for (const c of convs) {
+    if (c.contact_username) porUsuario.set(c.contact_username.toLowerCase(), c);
+    for (const m of c.messages || []) {
+      const t = String(m.content || "");
+      (t.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).forEach((e) => { const k = e.toLowerCase().replace(/\.$/, ""); if (!porEmail.has(k) || m.direction === "INBOUND") porEmail.set(k, c); });
+      (t.match(/\+?\d[\d\s.-]{7,}\d/g) || []).forEach((p) => { const k = tel9(p); if (k.length === 9 && m.direction === "INBOUND") porTel.set(k, c); });
+    }
+  }
+  const origenDe = (c: Conversacion) => {
+    const r = clasificar(c);
+    const msgs = (c.messages || []).slice().sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
+    let origen = r?.origen || "";
+    const m0 = msgs[0];
+    if (m0?.direction === "OUTBOUND" && tipoApertura(m0.content || "") === "b") origen = "bienvenida";
+    return { origen, inicio: String(m0?.sent_at || ""), primer: String(m0?.content || "").replace(/\s+/g, " ").slice(0, 80) };
+  };
+  const todas = [...ventas, ...manuales].filter((v) => COBRADA.has(v.estado) && !excluidas[v.id] && diaMadrid(v.fecha) >= desde);
+  const salida = todas.sort((a, b) => a.fecha.localeCompare(b.fecha)).map((v) => {
+    const email = String(v.email || "").toLowerCase();
+    const agPorId = v.agendaId ? agendas.find((a) => a.id === v.agendaId) : undefined;
+    const agPorEmail = email ? agendas.find((a) => String(a.email || "").toLowerCase() === email) : undefined;
+    const agPorNombre = norm(v.nombre).length > 5 ? agendas.find((a) => norm(a.nombre) === norm(v.nombre)) : undefined;
+    const ag = agPorId || agPorEmail || agPorNombre;
+    let c: Conversacion | undefined; let enlace = "";
+    if (email && porEmail.get(email)) { c = porEmail.get(email); enlace = "correo escrito en el DM"; }
+    else if (ag?.instagram && porUsuario.get(ag.instagram.toLowerCase().replace(/^@/, ""))) { c = porUsuario.get(ag.instagram.toLowerCase().replace(/^@/, "")); enlace = `agenda (${agPorId ? "venta manual" : agPorEmail ? "correo" : "nombre"}) → usuario de Instagram`; }
+    else if (ag?.email && porEmail.get(String(ag.email).toLowerCase())) { c = porEmail.get(String(ag.email).toLowerCase()); enlace = "agenda → correo escrito en el DM"; }
+    else if (ag?.telefono && porTel.get(tel9(ag.telefono))) { c = porTel.get(tel9(ag.telefono)); enlace = "agenda → teléfono escrito en el DM"; }
+    let origen = "", inicio = "", primer = "";
+    if (c) ({ origen, inicio, primer } = origenDe(c));
+    else if (ag && recorridos[ag.contacto]) { origen = recorridos[ag.contacto].origen; inicio = recorridos[ag.contacto].entrada; enlace = "agenda → recorrido guardado de Ninjo"; }
+    const dias = inicio ? Math.round((new Date(v.fecha).getTime() - new Date(inicio).getTime()) / 864e5) : null;
+    return { fecha: diaMadrid(v.fecha), importe: v.importe, producto: String(v.producto || "").slice(0, 50), fuente: v.fuente, agenda: Boolean(ag), agenda_reservada: ag ? diaMadrid(ag.reservada) : undefined,
+      enlace: enlace || (ag ? "tiene agenda, sin conversación encontrada" : "sin conversación ni agenda"), origen: origen || "—", grupo: GRUPO[origen] || "Sin conversación de Instagram",
+      inicio_conversacion: inicio ? diaMadrid(inicio) : undefined, dias_desde_primer_dm: dias, primer_mensaje: primer || undefined, u: c?.contact_username || ag?.instagram || undefined };
+  });
+  return { desde, ventas: salida };
+}

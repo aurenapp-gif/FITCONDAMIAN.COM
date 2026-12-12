@@ -5,7 +5,7 @@ import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
-import { syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
+import { atribucionVentas, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 import { ghlListo, syncGHL } from "../../../_panel/ghl";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
@@ -21,6 +21,11 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._atribucion) {
+    const desde = String(q._atribucion);
+    const ads = await leer<{ filas?: { fecha: string; campana: string; conjunto: string; anuncio: string; gasto: number; impresiones: number; seguidores: number; conversaciones: number; visitas_perfil: number; objetivo?: string }[] }>("anuncios", {});
+    return NextResponse.json({ ...(await atribucionVentas(desde)), anuncios: (ads.filas || []).filter((f) => f.fecha >= desde && f.gasto > 0) });
   }
   if (q._serie) {
     // Series diarias completas para análisis (correos sustituidos por una huella, sin nombres).
