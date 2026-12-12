@@ -5,7 +5,7 @@ import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
-import { atribucionVentas, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
+import { atribucionVentas, estudioAperturasMeta, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 import { ghlListo, syncGHL } from "../../../_panel/ghl";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
@@ -21,6 +21,9 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._aperturasmeta) {
+    try { return NextResponse.json(await estudioAperturasMeta(String(q._aperturasmeta))); } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
   if (q._atribucion) {
     const desde = String(q._atribucion);

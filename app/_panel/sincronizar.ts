@@ -841,8 +841,67 @@ export async function atribucionVentas(desde: string) {
     const dias = inicio ? Math.round((new Date(v.fecha).getTime() - new Date(inicio).getTime()) / 864e5) : null;
     return { fecha: diaMadrid(v.fecha), importe: v.importe, producto: String(v.producto || "").slice(0, 50), fuente: v.fuente, agenda: Boolean(ag), agenda_reservada: ag ? diaMadrid(ag.reservada) : undefined,
       enlace: enlace || (ag ? "tiene agenda, sin conversación encontrada" : "sin conversación ni agenda"), origen: origen || "—", grupo: GRUPO[origen] || "Sin conversación de Instagram",
-      reactivacion, persona: email ? createHash("sha256").update(email).digest("hex").slice(0, 8) : undefined,
+      cid: c?.conversation_id, reactivacion, persona: email ? createHash("sha256").update(email).digest("hex").slice(0, 8) : undefined,
       inicio_conversacion: inicio ? diaMadrid(inicio) : undefined, dias_desde_primer_dm: dias, primer_mensaje: primer || undefined, u: c?.contact_username || ag?.instagram || undefined };
   });
   return { desde, ventas: salida };
+}
+
+// ---------- Estudio de mensajes de apertura con los DMs de Meta ----------
+// Cada apertura (bienvenida, mensaje a seguidora, reacción a historia, otros): si responde en 7 días, cuánto tarda,
+// y si esa conversación llega después a oferta de llamada, datos y compra. Por tipo, semana, franja, día, plantilla y seguimiento.
+const NOMBRE_AP: Record<string, string> = { b: "Bienvenida (seguidora nueva)", s: "Mensaje a seguidora que ya nos seguía", h: "Reacción a historia", o: "Otros" };
+export async function estudioAperturasMeta(desde: string) {
+  const convs = await conversacionesMeta("2024-01-01");
+  const { ventas } = await atribucionVentas(desde);
+  const vendidas = new Map<string, number>();
+  ventas.forEach((v) => { if (v.cid) vendidas.set(v.cid, (vendidas.get(v.cid) || 0) + Number(v.importe || 0)); });
+  const desdeIso = new Date(`${desde}T00:00:00${offsetMadrid(desde)}`).toISOString();
+  const corte = new Date(Date.now() - 2 * 864e5).toISOString(); // las de los 2 últimos días aún no se cuentan
+  const semanaDe = (d: string) => sumarDias(desde, Math.floor((Date.parse(`${d}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / (7 * 864e5)) * 7);
+  const fmtH = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hour12: false, weekday: "short" });
+  type Ag = { n: number; resp: number; horas: number[]; oferta: number; datos: number; ventas: number; euros: number };
+  const nuevo = (): Ag => ({ n: 0, resp: 0, horas: [], oferta: 0, datos: 0, ventas: 0, euros: 0 });
+  const grupos: Record<string, Record<string, Ag>> = { tipo: {}, semana: {}, franja: {}, dia: {}, plantilla: {}, seguimiento: {} };
+  const sumar = (g: string, k: string, x: { resp: boolean; h: number | null; oferta: boolean; datos: boolean; venta: number }) => {
+    const a = (grupos[g][k] ||= nuevo());
+    a.n++; if (x.resp) { a.resp++; if (x.h != null) a.horas.push(x.h); } if (x.oferta) a.oferta++; if (x.datos) a.datos++; if (x.venta) { a.ventas++; a.euros += x.venta; }
+  };
+  for (const c of convs) {
+    const ms = (c.messages || []).filter((m) => m.type !== "COMMENT" && m.sent_at).sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
+    let yaContada = false;
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i];
+      if (m.direction !== "OUTBOUND") continue;
+      const t = tipoApertura(m.content || "");
+      if (!t) continue;
+      const ts = String(m.sent_at);
+      if (ts < desdeIso || ts > corte) continue;
+      const lim = new Date(new Date(ts).getTime() + 7 * 864e5).toISOString();
+      const r = ms.slice(i + 1).find((x) => x.direction === "INBOUND" && String(x.sent_at) <= lim);
+      const despues = ms.slice(i + 1);
+      const ofertaM = despues.find((x) => x.direction === "OUTBOUND" && OFERTA.test(sinAcentosTxt(x.content || "")) && !NO_OFERTA.test(sinAcentosTxt(x.content || "")));
+      const datos = Boolean(ofertaM) && despues.some((x) => x.direction === "INBOUND" && String(x.sent_at) > String(ofertaM?.sent_at) && /@[a-z0-9-]+\.|(\+?\d[\d\s]{8,})/i.test(String(x.content || "")));
+      const venta = !yaContada ? vendidas.get(c.conversation_id) || 0 : 0;
+      const x = { resp: Boolean(r), h: r ? (new Date(String(r.sent_at)).getTime() - new Date(ts).getTime()) / 36e5 : null, oferta: Boolean(ofertaM), datos, venta };
+      const [wd, hh] = fmtH.format(new Date(ts)).split(" ");
+      const h = Number(hh);
+      const franja = h < 6 ? "00-05" : h < 10 ? "06-09" : h < 14 ? "10-13" : h < 17 ? "14-16" : h < 20 ? "17-19" : "20-23";
+      sumar("tipo", t, x); sumar("semana", `${t}|${semanaDe(diaMadrid(ts))}`, x); sumar("franja", `${t}|${franja}`, x); sumar("dia", `${t}|${wd.replace(",", "")}`, x);
+      sumar("plantilla", `${t}|${plantilla(m.content || "").slice(0, 160)}`, x);
+      // Seguimiento: la primera apertura sin respuesta en 2 días, ¿le escribimos otra vez y respondió entonces?
+      if (!yaContada) {
+        const sin2 = !ms.slice(i + 1).some((y) => y.direction === "INBOUND" && new Date(String(y.sent_at)).getTime() - new Date(ts).getTime() < 2 * 864e5);
+        if (sin2) {
+          const seg = ms.slice(i + 1).find((y) => y.direction === "OUTBOUND" && new Date(String(y.sent_at)).getTime() - new Date(ts).getTime() >= 6 * 36e5 && new Date(String(y.sent_at)).getTime() - new Date(ts).getTime() < 10 * 864e5);
+          const respTras = seg ? ms.some((y) => y.direction === "INBOUND" && String(y.sent_at) > String(seg.sent_at) && new Date(String(y.sent_at)).getTime() - new Date(String(seg.sent_at)).getTime() < 7 * 864e5) : ms.some((y) => y.direction === "INBOUND" && String(y.sent_at) > ts && new Date(String(y.sent_at)).getTime() - new Date(ts).getTime() < 9 * 864e5);
+          sumar("seguimiento", `${t}|${seg ? "con seguimiento" : "sin seguimiento"}`, { resp: respTras, h: null, oferta: false, datos: false, venta: 0 });
+        }
+      }
+      yaContada = true;
+    }
+  }
+  const med = (v: number[]) => { if (!v.length) return null; const s = [...v].sort((a, b) => a - b); return Math.round(s[Math.floor(s.length / 2)] * 10) / 10; };
+  const salida = (g: Record<string, Ag>, min = 1) => Object.entries(g).filter(([, a]) => a.n >= min).map(([k, a]) => ({ k, n: a.n, resp: a.resp, pct_resp: Math.round((1000 * a.resp) / a.n) / 10, horas_med: med(a.horas), oferta: a.oferta, datos: a.datos, ventas: a.ventas, euros: Math.round(a.euros) }));
+  return { desde, nombres: NOMBRE_AP, tipo: salida(grupos.tipo), semana: salida(grupos.semana), franja: salida(grupos.franja), dia: salida(grupos.dia), seguimiento: salida(grupos.seguimiento), plantilla: salida(grupos.plantilla, 10).sort((a, b) => b.n - a.n).slice(0, 40) };
 }
