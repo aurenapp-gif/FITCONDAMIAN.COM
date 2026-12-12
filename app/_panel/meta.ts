@@ -198,9 +198,37 @@ export async function historiasMeta(): Promise<{ historias: Historia[]; avisos: 
   return { historias, avisos };
 }
 
+// Token de la página para leer los mensajes. Sale de META_PAGE_TOKEN, o se obtiene una vez con META_USER_TOKEN
+// (token de usuario largo) y se guarda: el token de página que da un token de usuario largo no caduca.
+export async function tokenPagina(): Promise<{ token: string; pagina: string; ig?: string } | null> {
+  const { leer, guardar } = await import("./store");
+  const guardado = await leer<{ token?: string; pagina?: string; ig?: string; de?: string }>("conexion_meta", {});
+  const usuario = env("META_USER_TOKEN", "METAUSERTOKEN");
+  const huella = usuario ? usuario.slice(-12) : "";
+  if (guardado.token && guardado.pagina && (!usuario || guardado.de === huella)) return { token: guardado.token, pagina: guardado.pagina, ig: guardado.ig };
+  const fijo = env("META_PAGE_TOKEN", "METAPAGETOKEN");
+  const base = usuario || fijo;
+  if (!base) return null;
+  const r = await graph<{ data: { id: string; access_token?: string; instagram_business_account?: { id: string } }[] }>("me/accounts", { fields: "id,access_token,instagram_business_account", access_token: base }).catch(() => null);
+  const pag = r?.data?.find((p) => p.instagram_business_account);
+  if (pag?.access_token) {
+    await guardar("conexion_meta", { token: pag.access_token, pagina: pag.id, ig: pag.instagram_business_account?.id, de: huella, guardado: new Date().toISOString() });
+    return { token: pag.access_token, pagina: pag.id, ig: pag.instagram_business_account?.id };
+  }
+  return fijo ? { token: fijo, pagina: "me" } : null;
+}
+
 // Prueba de acceso a los mensajes directos de Instagram (API de conversaciones de Meta). Solo recuentos y permisos.
 export async function pruebaDMs() {
   const out: Record<string, unknown> = {};
+  const tp = await tokenPagina().catch((e) => { out.token_pagina_error = String(e); return null; });
+  out.token_pagina = Boolean(tp);
+  if (tp) {
+    try {
+      const c = await graph<{ data: { id: string; updated_time: string }[]; paging?: { next?: string } }>(`${tp.pagina}/conversations`, { platform: "instagram", fields: "updated_time", limit: "25", access_token: tp.token });
+      out.conversaciones_con_token_pagina = (c.data || []).length; out.ultima = c.data?.[0]?.updated_time;
+    } catch (e) { out.conversaciones_con_token_pagina_error = String(e).slice(0, 220); }
+  }
   try {
     const perm = await graph<{ data: { permission: string; status: string }[] }>("me/permissions");
     out.permisos = (perm.data || []).filter((p) => p.status === "granted").map((p) => p.permission);
