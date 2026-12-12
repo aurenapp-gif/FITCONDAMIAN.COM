@@ -1252,7 +1252,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
           ))}
         </nav>
         <div className="pn-side-pie">
-          <span>Setter IA (The Collie): pendiente de conectar</span>
+          <span>{datos.meta.dms ? `DMs de Instagram ${hace(datos.meta.dms)}` : "DMs de Instagram: pendiente"}</span>
           <span>Datos {hace(datos.meta.perfil)}</span>
           <button type="button" className="pn-link" onClick={salir}>Salir</button>
         </div>
@@ -2387,8 +2387,8 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
             <Seccion titulo="Conexiones">
               <div className="pn-conex">
                 {[
-                  { n: "Setter IA (The Collie)", ok: false, t: "Conversaciones del setter, embudo, ofertas y datos", e: `Pendiente de conectar · datos guardados hasta ${hace(datos.meta.embudo)}` },
-                  { n: "Mensajes de Instagram (Meta)", ok: false, t: "Todos los DMs en tiempo real, los mande quien los mande (setter IA o tú)", e: "Falta el permiso instagram_manage_messages en el token de Meta" },
+                  { n: "Mensajes de Instagram (Meta)", ok: Boolean(datos.meta.dms), t: "Todos los DMs, los mande quien los mande (setter IA de The Collie o tú): embudo, conversaciones, ofertas y datos", e: datos.meta.dms ? `Leídos ${hace(datos.meta.dms)} · embudo calculado ${hace(datos.meta.embudo)}` : "Pendiente de la primera lectura" },
+                  { n: "Setter IA (The Collie)", ok: false, t: "Métricas propias del bot (no hacen falta para el embudo: sus mensajes ya llegan por Meta)", e: "Sin API pública: solo se conectaría si The Collie ofrece API o webhooks" },
                   { n: "Calendario de GoHighLevel", ok: false, t: "Llamadas agendadas, asistencia y resultados", e: `Pendiente de conectar directamente · agendas guardadas hasta ${hace(datos.meta.agendas)}` },
                   { n: "Meta Ads", ok: conexiones.meta, t: "Gasto, coste por seguidor, por conversación, por agenda y por venta", e: conexiones.meta ? `Conectado · ${hace(datos.meta.anuncios)}` : "Pendiente de conectar" },
                   { n: "Estadísticas de Instagram", ok: conexiones.meta, t: "Visualizaciones, alcance, guardados y seguidores por publicación; seguidores nuevos al día", e: conexiones.meta ? `Conectado · ${hace(datos.instagram?.leido)}` : "Pendiente de conectar" },

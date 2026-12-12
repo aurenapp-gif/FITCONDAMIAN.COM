@@ -703,13 +703,22 @@ function anonimizar(texto: string, usuario?: string | null): string {
 export async function conversacionesParaEstudio(paso: "responden" | "final" | "llegan", dias = 14, n = 30) {
   const hoy = diaMadrid(new Date());
   const desde = sumarDias(hoy, -dias);
-  const base = { has_agent: "any", channel: "INSTAGRAM", sort_by: "first_message_at", limit: 100, first_message_after: `${desde}T00:00:00${offsetMadrid(desde)}` };
-  type Pagina = { conversations: ConvConUsuario[]; total_pages: number };
-  const p1 = await ninjoHerramienta<Pagina>("search_conversations", { ...base, page: 1 });
-  const paginas = Math.min(6, p1.total_pages || 1);
-  const resto = await enParalelo(Array.from({ length: paginas - 1 }, (_, i) => i + 2), 4, (page) => ninjoHerramienta<Pagina>("search_conversations", { ...base, page }));
-  const convs = [p1, ...resto].flatMap((p) => p.conversations || []);
-  const final = await idsContactos({ id: "booking_data_requested", value: "true" }, sumarDias(hoy, -(dias + 40)), sumarDias(hoy, 1));
+  let convs: ConvConUsuario[]; let final: Set<string>;
+  if (ninjoListo()) {
+    const base = { has_agent: "any", channel: "INSTAGRAM", sort_by: "first_message_at", limit: 100, first_message_after: `${desde}T00:00:00${offsetMadrid(desde)}` };
+    type Pagina = { conversations: ConvConUsuario[]; total_pages: number };
+    const p1 = await ninjoHerramienta<Pagina>("search_conversations", { ...base, page: 1 });
+    const paginas = Math.min(6, p1.total_pages || 1);
+    const resto = await enParalelo(Array.from({ length: paginas - 1 }, (_, i) => i + 2), 4, (page) => ninjoHerramienta<Pagina>("search_conversations", { ...base, page }));
+    convs = [p1, ...resto].flatMap((p) => p.conversations || []);
+    final = await idsContactos({ id: "booking_data_requested", value: "true" }, sumarDias(hoy, -(dias + 40)), sumarDias(hoy, 1));
+  } else {
+    // DMs de Meta: conversaciones que empezaron desde `desde`; "llega al final" = recibió la oferta de llamada.
+    const desdeIso = new Date(`${desde}T00:00:00${offsetMadrid(desde)}`).toISOString();
+    convs = (await conversacionesMeta(desde)).filter((c) => String(c.messages?.[0]?.sent_at || "") >= desdeIso)
+      .sort((a, b) => String(b.messages?.[0]?.sent_at).localeCompare(String(a.messages?.[0]?.sent_at)));
+    final = new Set(convs.filter((c) => (c.messages || []).some((m) => m.direction === "OUTBOUND" && OFERTA.test(sinAcentosTxt(m.content || "")) && !NO_OFERTA.test(sinAcentosTxt(m.content || "")))).map((c) => c.contact_id));
+  }
   const responde = (c: Conversacion) => (c.messages || []).some((m) => m.direction === "INBOUND" && m.type !== "COMMENT" && m.status !== "FAILED");
   const nInbound = (c: Conversacion) => (c.messages || []).filter((m) => m.direction === "INBOUND" && m.type !== "COMMENT").length;
   const conApertura = (c: Conversacion) => (c.messages || []).some((m) => m.direction === "OUTBOUND" && tipoApertura(m.content || ""));
@@ -730,7 +739,7 @@ export async function conversacionesParaEstudio(paso: "responden" | "final" | "l
       return {
         n: i + 1, grupo: c.grupo,
         mensajes: msgs.slice(0, 40).map((m) => ({
-          de: m.direction === "INBOUND" ? "persona" : m.author === "automation" ? "setter humano" : m.author === "agent" || m.author === "ai" ? "setter IA" : `setter (${m.author || "?"})`,
+          de: m.direction === "INBOUND" ? "persona" : !m.author ? "setter" : m.author === "automation" ? "setter humano" : m.author === "agent" || m.author === "ai" ? "setter IA" : `setter (${m.author})`,
           min: Math.round((new Date(String(m.sent_at)).getTime() - t0) / 60000),
           tipo: m.type && m.type !== "TEXT" ? m.type : undefined, fallido: m.status === "FAILED" || undefined,
           texto: anonimizar(m.content || "", c.contact_username),
