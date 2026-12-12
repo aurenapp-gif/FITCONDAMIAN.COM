@@ -221,6 +221,12 @@ export async function tokenPagina(): Promise<{ token: string; pagina: string; ig
 // Prueba de acceso a los mensajes directos de Instagram (API de conversaciones de Meta). Solo recuentos y permisos.
 export async function pruebaDMs() {
   const out: Record<string, unknown> = {};
+  const ut = env("META_USER_TOKEN", "METAUSERTOKEN");
+  if (ut) {
+    try { const pm = await graph<{ data: { permission: string; status: string }[] }>("me/permissions", { access_token: ut }); out.usuario_permisos = (pm.data || []).map((p) => `${p.permission}:${p.status}`); } catch (e) { out.usuario_permisos_error = String(e).slice(0, 200); }
+    try { const ac = await graph<{ data: { id: string; name: string; access_token?: string; instagram_business_account?: { id: string } }[] }>("me/accounts", { fields: "id,name,access_token,instagram_business_account", access_token: ut }); out.usuario_paginas = (ac.data || []).map((p) => ({ nombre: p.name, ig: Boolean(p.instagram_business_account), token: Boolean(p.access_token) })); } catch (e) { out.usuario_paginas_error = String(e).slice(0, 200); }
+    try { const dbg = await graph<{ data: { type?: string; expires_at?: number; is_valid?: boolean; app_id?: string; granular_scopes?: { scope: string; target_ids?: string[] }[] } }>("debug_token", { input_token: ut, access_token: ut }); out.usuario_token = { tipo: dbg.data?.type, valido: dbg.data?.is_valid, caduca: dbg.data?.expires_at ? new Date(dbg.data.expires_at * 1000).toISOString() : "nunca", alcances: (dbg.data?.granular_scopes || []).map((g) => `${g.scope}(${(g.target_ids || []).length || "todos"})`) }; } catch (e) { out.usuario_token_error = String(e).slice(0, 200); }
+  }
   const tp = await tokenPagina().catch((e) => { out.token_pagina_error = String(e); return null; });
   out.token_pagina = Boolean(tp);
   if (tp) {
