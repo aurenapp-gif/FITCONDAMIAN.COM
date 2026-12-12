@@ -4,7 +4,8 @@ import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
 import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
-import { muestraDMs, sondeoDMs } from "../../../_panel/dms";
+import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
+import { syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
 // y devuelve solo los recuentos, nunca las conversaciones.
@@ -19,6 +20,15 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._syncdms) {
+    try { return NextResponse.json(await syncDMs(Number(q.seg || 240) * 1000, q.objetivo || undefined)); } catch (e) { return NextResponse.json({ error: String(e) }); }
+  }
+  if (q._comentarios) {
+    try { return NextResponse.json(await syncComentarios(Number(q._comentarios) || 60, Number(q.seg || 240) * 1000)); } catch (e) { return NextResponse.json({ error: String(e) }); }
+  }
+  if (q._embudometa) {
+    try { return NextResponse.json(await embudoDe(Number(q._embudometa) || 21, { fuente: "meta", simular: q.guardar !== "1" })); } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
   if (q._dmssondeo) {
     try { return NextResponse.json(await sondeoDMs(Number(q._dmssondeo) || 40)); } catch (e) { return NextResponse.json({ error: String(e) }); }

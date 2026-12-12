@@ -2,6 +2,7 @@
 import { AGENTE, enParalelo, ninjo, ninjoHerramienta, ninjoHerramientaTextos, ninjoListo } from "./ninjo";
 import { guardar, guardarImagen, leer, marcarSync } from "./store";
 import { anunciosMeta, competenciaMeta, creativosMeta, historiasMeta, instagramMeta, metaListo, perfilMeta, publicacionesMeta, seguidoresDetalle, type Creativo, type Historia } from "./meta";
+import { syncComentarios, syncDMs, type ComentarioIG, type ConvDM } from "./dms";
 import { hotmartListo, stripeListo, type Venta, ventasHotmart, ventasStripe } from "./ventas";
 
 const fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -224,34 +225,61 @@ function puntoDeParada(c: Conversacion, det: Det, p: Perdidas) {
   if (texto && ej.length < 3 && !ej.includes(texto.slice(0, 220))) ej.push(texto.slice(0, 220));
 }
 
-export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number | string>> {
+// Conversaciones leídas de Meta (copia "dms") con la forma que usa el embudo. Si la persona comentó en una publicación
+// poco antes de que le escribiéramos, se añade ese comentario como primer mensaje (lead magnet de comentario).
+export async function conversacionesMeta(desde: string): Promise<Conversacion[]> {
+  const cache = await leer<Record<string, ConvDM>>("dms", {});
+  const coms = await leer<Record<string, ComentarioIG>>("comentarios_ig", {});
+  const porUsuario = new Map<string, ComentarioIG[]>();
+  Object.values(coms).forEach((c) => { if (c.u) { const l = porUsuario.get(c.u) || []; l.push(c); porUsuario.set(c.u, l); } });
+  const desdeIso = new Date(`${desde}T00:00:00${offsetMadrid(desde)}`).toISOString();
+  return Object.values(cache).filter((c) => c.upd >= desdeIso && c.msgs.length && c.pid).map((c) => {
+    const msgs: Mensaje[] = c.msgs.map((m) => ({ direction: m.o ? "OUTBOUND" : "INBOUND", type: m.k || "TEXT", sent_at: m.t, content: m.x || "" }));
+    const m0 = msgs[0];
+    if (m0.direction === "OUTBOUND" && c.u) {
+      const t0 = new Date(String(m0.sent_at)).getTime();
+      const com = (porUsuario.get(c.u.toLowerCase()) || []).filter((x) => { const t = new Date(x.t).getTime(); return t <= t0 && t0 - t < 2 * 864e5; }).sort((a, b) => b.t.localeCompare(a.t))[0];
+      if (com) msgs.unshift({ direction: "INBOUND", type: "COMMENT", sent_at: com.t, content: com.x, comment: { post_url: com.p } });
+    }
+    return { conversation_id: c.id, contact_id: c.pid, contact_username: c.u, messages: msgs };
+  });
+}
+
+export async function syncEmbudo(diasAtras = 21, opciones: { fuente?: "meta" | "ninjo"; simular?: boolean } = {}): Promise<Record<string, unknown>> {
+  const fuente = opciones.fuente || (ninjoListo() ? "ninjo" : "meta");
   const hoy = diaMadrid(new Date());
   // Cubre al menos las últimas `diasAtras` jornadas y, siempre, el mes en curso desde el día 1.
   const inicioMes = `${hoy.slice(0, 8)}01`;
   const hace = sumarDias(hoy, -diasAtras);
   const desde = inicioMes < hace ? inicioMes : hace, hasta = hoy; // hoy va parcial y se completa en la siguiente lectura
-  const base = { has_agent: "any", channel: "INSTAGRAM", sort_by: "first_message_at", limit: 100,
-    // Todas las conversaciones con actividad desde `desde`: así entran también los mensajes enviados en conversaciones antiguas.
-    last_message_after: `${desde}T00:00:00${offsetMadrid(desde)}` };
   type Pagina = { conversations: Conversacion[]; total_pages: number; total_count: number; excluded_by_has_agent?: number };
-  // Por MCP: la API normal solo devuelve conversaciones con agente y aquí hacen falta todas (has_agent "any").
-  const buscar = (page: number) => ninjoHerramienta<Pagina>("search_conversations", { ...base, page });
-  await cargarPalabrasClave();
-  const p1 = await buscar(1);
-  // Si la API deja fuera las conversaciones sin agente (bienvenidas sin respuesta), el embudo saldría mal: no se toca lo guardado.
-  if ((p1.excluded_by_has_agent || 0) > 0) {
-    return { omitido: `La API de Ninjo dejó fuera ${p1.excluded_by_has_agent} conversaciones sin agente; se conserva el embudo guardado.` };
-  }
-  const resto = await enParalelo(Array.from({ length: Math.max(0, (p1.total_pages || 1) - 1) }, (_, i) => i + 2), 4,
-    (page) => buscar(page));
   const convs = new Map<string, Conversacion>();
-  [p1, ...resto].forEach((p) => (p.conversations || []).forEach((c) => convs.set(c.conversation_id, c)));
+  let final = new Set<string>(), datos = new Set<string>();
+  let p1: Pagina = { conversations: [], total_pages: 0, total_count: 0 };
+  if (fuente === "ninjo") {
+    await cargarPalabrasClave();
+    const base = { has_agent: "any", channel: "INSTAGRAM", sort_by: "first_message_at", limit: 100,
+      // Todas las conversaciones con actividad desde `desde`: así entran también los mensajes enviados en conversaciones antiguas.
+      last_message_after: `${desde}T00:00:00${offsetMadrid(desde)}` };
+    // Por MCP: la API normal solo devuelve conversaciones con agente y aquí hacen falta todas (has_agent "any").
+    const buscar = (page: number) => ninjoHerramienta<Pagina>("search_conversations", { ...base, page });
+    p1 = await buscar(1);
+    // Si la API deja fuera las conversaciones sin agente (bienvenidas sin respuesta), el embudo saldría mal: no se toca lo guardado.
+    if ((p1.excluded_by_has_agent || 0) > 0) {
+      return { omitido: `La API de Ninjo dejó fuera ${p1.excluded_by_has_agent} conversaciones sin agente; se conserva el embudo guardado.` };
+    }
+    const resto = await enParalelo(Array.from({ length: Math.max(0, (p1.total_pages || 1) - 1) }, (_, i) => i + 2), 4,
+      (page) => buscar(page));
+    [p1, ...resto].forEach((p) => (p.conversations || []).forEach((c) => convs.set(c.conversation_id, c)));
 
-  const desdeContactos = sumarDias(hoy, -(diasAtras + 40));
-  const [final, datos] = await Promise.all([
-    idsContactos({ id: "booking_data_requested", value: "true" }, desdeContactos, sumarDias(hoy, 1)),
-    idsContactos({ id: "email_shared", value: "@" }, desdeContactos, sumarDias(hoy, 1)),
-  ]);
+    const desdeContactos = sumarDias(hoy, -(diasAtras + 40));
+    [final, datos] = await Promise.all([
+      idsContactos({ id: "booking_data_requested", value: "true" }, desdeContactos, sumarDias(hoy, 1)),
+      idsContactos({ id: "email_shared", value: "@" }, desdeContactos, sumarDias(hoy, 1)),
+    ]);
+  } else {
+    (await conversacionesMeta(desde)).forEach((c) => convs.set(c.conversation_id, c));
+  }
 
   type Dia = Record<string, unknown> & { ids: Record<Origen, string[]>; pd: Record<Origen, Perdidas> };
   const embudo: Record<string, Dia> = {};
@@ -262,6 +290,29 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
     doc.ap_manual = 0;
     embudo[d] = doc;
   }
+  // KPIs por evento (día en que ocurre, no día de entrada): primera conversación de ida y vuelta y primera oferta de llamada.
+  const primConv = new Map<string, string>(), primOferta = new Map<string, string>(), primDatos = new Map<string, string>();
+  convs.forEach((c) => {
+    if (!clasificar(c)) return;
+    const ms = (c.messages || []).filter((m) => m.sent_at && m.status !== "FAILED" && m.type !== "COMMENT").sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
+    let salida = false; let conv = ""; let oferta = ""; let dat = "";
+    for (const m of ms) {
+      const t = String(m.sent_at);
+      if (m.direction === "OUTBOUND") { salida = true; if (!oferta && OFERTA.test(sinAcentosTxt(m.content || "")) && !NO_OFERTA.test(sinAcentosTxt(m.content || ""))) oferta = t; }
+      else if (m.direction === "INBOUND") {
+        if (salida && !conv) conv = t;
+        if (!dat && oferta && /@[a-z0-9-]+\.|\[correo\]|(\+?\d[\d\s]{8,})/i.test(String(m.content || ""))) dat = t;
+      }
+    }
+    const pon = (mapa: Map<string, string>, t: string) => { if (t && (!mapa.get(c.contact_id) || t < String(mapa.get(c.contact_id)))) mapa.set(c.contact_id, t); };
+    pon(primConv, conv); pon(primOferta, oferta); pon(primDatos, dat);
+  });
+  const sumarEvento = (mapa: Map<string, string>, k: string) => mapa.forEach((t) => { const e = embudo[diaMadrid(t)]; if (e) e[k] = ((e[k] as number) || 0) + 1; });
+  Object.values(embudo).forEach((e) => { e.k_conv = 0; e.k_ofertas = 0; e.k_datos = 0; });
+  sumarEvento(primConv, "k_conv"); sumarEvento(primOferta, "k_ofertas"); sumarEvento(primDatos, "k_datos");
+  // Sin Ninjo: "llega al final" = le hicimos la oferta de llamada; "datos" = dio correo o teléfono después de la oferta.
+  if (fuente === "meta") { final = new Set(primOferta.keys()); datos = new Set(primDatos.keys()); }
+
   const contenido: Record<string, { post: string; fecha: string; entran: number; conversan: number; final: number; datos: number; ids: string[] }> = {};
   type Recorrido = { u: string; origen: string; entrada: string; respondio?: string; ultimo: string; post?: string; n: number; final?: boolean; datos?: boolean;
     dolor?: string; objetivo?: string; resumen?: string; interes?: string; dice?: string; tema?: string; temaFuente?: string };
@@ -327,26 +378,6 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
     }
   });
 
-  // KPIs por evento (día en que ocurre, no día de entrada): primera conversación de ida y vuelta y primera oferta de llamada.
-  const primConv = new Map<string, string>(), primOferta = new Map<string, string>(), primDatos = new Map<string, string>();
-  convs.forEach((c) => {
-    if (!clasificar(c)) return;
-    const ms = (c.messages || []).filter((m) => m.sent_at && m.status !== "FAILED" && m.type !== "COMMENT").sort((a, b) => String(a.sent_at).localeCompare(String(b.sent_at)));
-    let salida = false; let conv = ""; let oferta = ""; let dat = "";
-    for (const m of ms) {
-      const t = String(m.sent_at);
-      if (m.direction === "OUTBOUND") { salida = true; if (!oferta && OFERTA.test(sinAcentosTxt(m.content || "")) && !NO_OFERTA.test(sinAcentosTxt(m.content || ""))) oferta = t; }
-      else if (m.direction === "INBOUND") {
-        if (salida && !conv) conv = t;
-        if (!dat && oferta && /@[a-z0-9-]+\.|\[correo\]|(\+?\d[\d\s]{8,})/i.test(String(m.content || ""))) dat = t;
-      }
-    }
-    const pon = (mapa: Map<string, string>, t: string) => { if (t && (!mapa.get(c.contact_id) || t < String(mapa.get(c.contact_id)))) mapa.set(c.contact_id, t); };
-    pon(primConv, conv); pon(primOferta, oferta); pon(primDatos, dat);
-  });
-  const sumarEvento = (mapa: Map<string, string>, k: string) => mapa.forEach((t) => { const e = embudo[diaMadrid(t)]; if (e) e[k] = ((e[k] as number) || 0) + 1; });
-  Object.values(embudo).forEach((e) => { e.k_conv = 0; e.k_ofertas = 0; e.k_datos = 0; });
-  sumarEvento(primConv, "k_conv"); sumarEvento(primOferta, "k_ofertas"); sumarEvento(primDatos, "k_datos");
   const ofertasSinFlag = Array.from(primOferta.keys()).filter((id) => !final.has(id)).length;
   const contactosConv = new Set(Array.from(convs.values()).map((c) => c.contact_id));
   const flagSinOferta = Array.from(final).filter((id) => contactosConv.has(id) && !primOferta.has(id)).length;
@@ -371,22 +402,35 @@ export async function syncEmbudo(diasAtras = 21): Promise<Record<string, number 
   });
 
   Object.entries(recorridos).forEach(([id, rc]) => { if (final.has(id)) rc.final = true; if (datos.has(id)) rc.datos = true; });
+  const sumaAp = (k: string) => Object.values(embudo).reduce((t, d) => t + (Number(d[k]) || 0), 0);
+  if (opciones.simular) {
+    // Compara día a día con lo guardado (sin escribir nada).
+    const guardado = await leer<Record<string, Record<string, unknown>>>("embudo", {});
+    const resumen = (v?: Record<string, unknown>) => {
+      if (!v) return null;
+      const sum = (suf: string) => ORIGENES.reduce((t, o) => t + (Number(v[`${o}${suf}`]) || 0), 0);
+      return { entran: sum("_entran"), conversan: sum("_conversan"), ap_b: v.ap_b, ap_b_resp: v.ap_b_resp, ap_s: v.ap_s, ap_s_resp: v.ap_s_resp, k_conv: v.k_conv, k_ofertas: v.k_ofertas, k_datos: v.k_datos,
+        origenes: Object.fromEntries(ORIGENES.map((o) => [o, Number(v[`${o}_entran`]) || 0])) };
+    };
+    return { fuente, desde, hasta, conversaciones: convs.size, dias: Object.keys(embudo).sort().map((d) => ({ dia: d, nuevo: resumen(embudo[d]), guardado: resumen(guardado[d]) })) };
+  }
   const recGuardado = await leer<Record<string, Recorrido>>("recorridos", {});
   const limiteRec = sumarDias(hoy, -400);
+  // Al pasar a Meta, los recorridos de Ninjo (otro identificador de contacto) de estos días se sustituyen por los nuevos.
+  if (fuente === "meta") Object.keys(recGuardado).forEach((id) => { if (id.includes("-") && String(recGuardado[id].entrada) >= desde) delete recGuardado[id]; });
   Object.entries(recorridos).forEach(([id, rc]) => { const p = recGuardado[id]; recGuardado[id] = p && p.entrada < rc.entrada ? { ...rc, entrada: p.entrada, origen: p.origen } : rc; });
   Object.keys(recGuardado).forEach((id) => { if (String(recGuardado[id].entrada).slice(0, 10) < limiteRec) delete recGuardado[id]; });
   await guardar("recorridos", recGuardado); await marcarSync("recorridos");
 
   const ahora = new Date().toISOString();
   const embGuardado = await leer<Record<string, unknown>>("embudo", {});
-  Object.entries(embudo).forEach(([k, v]) => { embGuardado[k] = { ...v, calculado_en: ahora }; });
+  Object.entries(embudo).forEach(([k, v]) => { embGuardado[k] = { ...v, calculado_en: ahora, fuente }; });
   await guardar("embudo", embGuardado); await marcarSync("embudo");
   const contGuardado = await leer<Record<string, { fecha?: string }>>("contenido", {});
   Object.keys(contGuardado).forEach((k) => { const f = contGuardado[k]?.fecha; if (f && f >= desde && f <= hasta) delete contGuardado[k]; });
   Object.entries(contenido).forEach(([k, v]) => { contGuardado[k] = { ...v, calculado_en: ahora } as never; });
   await guardar("contenido", contGuardado); await marcarSync("contenido");
-  const sumaAp = (k: string) => Object.values(embudo).reduce((t, d) => t + (Number(d[k]) || 0), 0);
-  return { bienvenidas: sumaAp("ap_b"), bienvenidas_resp: sumaAp("ap_b_resp"), seguidoras: sumaAp("ap_s"), seguidoras_resp: sumaAp("ap_s_resp"),
+  return { fuente, bienvenidas: sumaAp("ap_b"), bienvenidas_resp: sumaAp("ap_b_resp"), seguidoras: sumaAp("ap_s"), seguidoras_resp: sumaAp("ap_s_resp"),
     conversaciones: convs.size, total_count: p1.total_count, excluidas: p1.excluded_by_has_agent ?? "—", final: final.size, datos: datos.size, desde, hasta,
     ofertas: primOferta.size, ofertas_sin_marca_ninjo: ofertasSinFlag, marca_ninjo_sin_oferta_detectada: flagSinOferta };
 }
@@ -520,7 +564,12 @@ export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, 
     try { informe.meta = await syncMeta(historico); } catch (e) { informe.meta = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.historias = await syncHistorias(); } catch (e) { informe.historias = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.ventas = await syncVentas(); } catch (e) { informe.ventas = { error: e instanceof Error ? e.message : String(e) }; }
-    if (completo && ninjoListo()) { try { informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo))); } catch (e) { informe.embudo = { error: e instanceof Error ? e.message : String(e) }; } }
+    // Mensajes directos de Instagram leídos de Meta (sustituyen a Ninjo) y comentarios para el lead magnet.
+    if (!ninjoListo()) {
+      try { informe.dms = await syncDMs(100000); } catch (e) { informe.dms = { error: e instanceof Error ? e.message : String(e) }; }
+      try { informe.comentarios = await syncComentarios(45, 30000); } catch (e) { informe.comentarios = { error: e instanceof Error ? e.message : String(e) }; }
+    }
+    if (completo) { try { informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo))); } catch (e) { informe.embudo = { error: e instanceof Error ? e.message : String(e) }; } }
     informe.ok = true;
   } catch (e) {
     informe.ok = false;
