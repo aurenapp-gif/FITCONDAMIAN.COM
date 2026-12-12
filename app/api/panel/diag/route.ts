@@ -22,6 +22,12 @@ export async function GET(req: Request) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
   }
+  if (q._conv) {
+    // Primeros mensajes de una conversación (tipo y texto recortado), para revisar su origen.
+    const cache = await leer<Record<string, { msgs: { t: string; o: number; x?: string; k?: string }[] }>>("dms", {});
+    const c = cache[String(q._conv)];
+    return NextResponse.json(c ? c.msgs.slice(0, 8).map((m) => ({ t: m.t, de: m.o ? "nosotros" : "ella", k: m.k, x: String(m.x || "").slice(0, 90) })) : { error: "no está" });
+  }
   if (q._aperturasmeta) {
     try { return NextResponse.json(await estudioAperturasMeta(String(q._aperturasmeta))); } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
