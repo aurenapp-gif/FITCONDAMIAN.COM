@@ -854,8 +854,9 @@ const NOMBRE_AP: Record<string, string> = { b: "Bienvenida (seguidora nueva)", s
 export async function estudioAperturasMeta(desde: string) {
   const convs = await conversacionesMeta("2024-01-01");
   const { ventas } = await atribucionVentas(desde);
-  const vendidas = new Map<string, number>();
-  ventas.forEach((v) => { if (v.cid) vendidas.set(v.cid, (vendidas.get(v.cid) || 0) + Number(v.importe || 0)); });
+  // Ventas de cada conversación (solo cuentan las posteriores a la apertura).
+  const vendidas = new Map<string, { fecha: string; importe: number }[]>();
+  ventas.forEach((v) => { if (v.cid) { const l = vendidas.get(v.cid) || []; l.push({ fecha: v.fecha, importe: Number(v.importe || 0) }); vendidas.set(v.cid, l); } });
   const desdeIso = new Date(`${desde}T00:00:00${offsetMadrid(desde)}`).toISOString();
   const corte = new Date(Date.now() - 2 * 864e5).toISOString(); // las de los 2 últimos días aún no se cuentan
   const semanaDe = (d: string) => sumarDias(desde, Math.floor((Date.parse(`${d}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / (7 * 864e5)) * 7);
@@ -882,7 +883,7 @@ export async function estudioAperturasMeta(desde: string) {
       const despues = ms.slice(i + 1);
       const ofertaM = despues.find((x) => x.direction === "OUTBOUND" && OFERTA.test(sinAcentosTxt(x.content || "")) && !NO_OFERTA.test(sinAcentosTxt(x.content || "")));
       const datos = Boolean(ofertaM) && despues.some((x) => x.direction === "INBOUND" && String(x.sent_at) > String(ofertaM?.sent_at) && /@[a-z0-9-]+\.|(\+?\d[\d\s]{8,})/i.test(String(x.content || "")));
-      const venta = !yaContada ? vendidas.get(c.conversation_id) || 0 : 0;
+      const venta = !yaContada ? (vendidas.get(c.conversation_id) || []).filter((v) => v.fecha >= diaMadrid(ts)).reduce((t, v) => t + v.importe, 0) : 0;
       const x = { resp: Boolean(r), h: r ? (new Date(String(r.sent_at)).getTime() - new Date(ts).getTime()) / 36e5 : null, oferta: Boolean(ofertaM), datos, venta };
       const [wd, hh] = fmtH.format(new Date(ts)).split(" ");
       const h = Number(hh);
