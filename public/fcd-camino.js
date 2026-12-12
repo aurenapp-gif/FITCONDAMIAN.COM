@@ -15,7 +15,7 @@
   if (window.FCDCamino) { window.FCDCamino.mountAll(); return; }
 
   var VIDEOS = [
-    { tipo: "vimeo", id: "1251069815", titulo: "Cómo funciona el Método RHS", desc: "Empieza por aquí: te explico qué vamos a ver en la llamada y cómo trabajo con mis clientas." },
+    { tipo: "vimeo", id: "1251069815", titulo: "Cómo funciona el Método RTV", desc: "Empieza por aquí: te explico qué vamos a ver en la llamada y cómo trabajo con mis clientas." },
     { tipo: "youtube", id: "wnaKW0mFnHw", titulo: "Su caso: así lo consiguió", desc: "Una clienta te cuenta cómo estaba al empezar y cómo está ahora." },
     { tipo: "youtube", id: "hrVa6H6ankg", titulo: "Otra historia real", desc: "Otra clienta con una situación parecida a la tuya." },
     { tipo: "youtube", id: "E8AU7yjUHGA", titulo: "El último caso antes de la llamada", desc: "Con este vídeo ya llegas preparada para aprovechar la sesión al máximo." }
@@ -38,7 +38,7 @@
   var SERIF = "var(--font-instrument,'Instrument Serif'),Georgia,serif";
   var SANS = "var(--font-inter,Inter),-apple-system,BlinkMacSystemFont,sans-serif";
   var CSS = [
-    /* Paleta Método RHS: rosa #FFCFFD · beige #FFF7D2 · negro ceniza #343337 */
+    /* Paleta Método RTV: rosa #FFCFFD · beige #FFF7D2 · negro ceniza #343337 */
     ".fcdc{--rosa:#FFCFFD;--beige:#FFF7D2;--ink:#343337;--card:#FFFCEB;--mu:#5c5b60;--ln:rgba(52,51,55,.14);color:var(--ink);font-family:" + SANS + ";line-height:1.5;max-width:620px;margin:0 auto;padding:22px 18px 40px;-webkit-font-smoothing:antialiased}",
     ".fcdc *,.fcdc *::before,.fcdc *::after{box-sizing:border-box}",
     ".fcdc :where(h1,h2,h3,p){margin:0}",
