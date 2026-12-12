@@ -4,7 +4,7 @@ import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
 import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
-import { muestraDMs } from "../../../_panel/dms";
+import { muestraDMs, sondeoDMs } from "../../../_panel/dms";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
 // y devuelve solo los recuentos, nunca las conversaciones.
@@ -19,6 +19,14 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._dmssondeo) {
+    try { return NextResponse.json(await sondeoDMs(Number(q._dmssondeo) || 40)); } catch (e) { return NextResponse.json({ error: String(e) }); }
+  }
+  if (q._embudodias) {
+    const emb = await leer<Record<string, Record<string, unknown>>>("embudo", {});
+    const sum = (v: Record<string, unknown>, suf: string) => Object.entries(v).filter(([k, x]) => k.endsWith(suf) && typeof x === "number").reduce((t, [, x]) => t + Number(x), 0);
+    return NextResponse.json(Object.entries(emb).sort().slice(-Number(q._embudodias)).map(([k, v]) => ({ dia: k, calc: v.calculado_en, entran: sum(v, "_entran"), conversan: sum(v, "_conversan"), ap_b: v.ap_b, ap_s: v.ap_s, k_conv: v.k_conv, k_ofertas: v.k_ofertas, rev: v.conversaciones_revisadas })));
   }
   if (q._dmsmuestra) {
     try { return NextResponse.json(await muestraDMs(Number(q._dmsmuestra) || 3)); } catch (e) { return NextResponse.json({ error: String(e) }); }

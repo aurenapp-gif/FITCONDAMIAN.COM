@@ -28,3 +28,22 @@ export async function muestraDMs(n = 3) {
     mensajes: (c.messages?.data || []).slice(0, 8).map((m) => ({ ...Object.fromEntries(Object.entries(m).filter(([k]) => !["from", "to", "message", "id"].includes(k)).map(([k, v]) => [k, JSON.stringify(v).slice(0, 160)])), de: (m.from as { id?: string })?.id === tp.ig ? "NOSOTROS" : "persona", texto: String(m.message || "").slice(0, 50) })),
   }));
 }
+
+// Diagnóstico: hasta qué fecha deja Meta paginar conversaciones y cuántas hay por día.
+export async function sondeoDMs(maxPaginas = 40) {
+  const tp = await tokenPagina();
+  if (!tp) throw new Error("Sin token de página");
+  let url: string | null = `${tp.pagina}/conversations`;
+  let params: Record<string, string> = { platform: "instagram", fields: "id,updated_time", limit: "100" };
+  const porDia: Record<string, number> = {}; let n = 0, paginas = 0, ultima = "", error = "";
+  const t0 = Date.now();
+  while (url && paginas < maxPaginas) {
+    try {
+      const r: { data: { updated_time: string }[]; paging?: { next?: string } } = await grafoPagina(url, params, tp.token);
+      paginas++; params = {};
+      for (const c of r.data || []) { n++; ultima = c.updated_time; const d = c.updated_time.slice(0, 10); porDia[d] = (porDia[d] || 0) + 1; }
+      url = r.paging?.next ? r.paging.next.replace(/access_token=[^&]+&?/, "") : null;
+    } catch (e) { error = String(e); break; }
+  }
+  return { n, paginas, mas: Boolean(url), ultima, segundos: Math.round((Date.now() - t0) / 1000), error, porDia };
+}
