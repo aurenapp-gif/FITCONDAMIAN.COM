@@ -16,7 +16,7 @@ async function graph<T>(ruta: string, params: Record<string, string> = {}): Prom
   if (!url.searchParams.has("access_token")) url.searchParams.set("access_token", token());
   const r = await fetch(url, { cache: "no-store" });
   const j = (await r.json().catch(() => ({}))) as T & { error?: { message?: string; code?: number } };
-  if (!r.ok || j.error) throw new Error(`Meta: ${j.error?.message || r.status}`);
+  if (!r.ok || j.error) throw new Error(`Meta: ${String(j.error?.message || r.status).replace(/EAA[A-Za-z0-9]{10,}/g, "[token]")}`);
   return j;
 }
 
@@ -198,12 +198,20 @@ export async function historiasMeta(): Promise<{ historias: Historia[]; avisos: 
   return { historias, avisos };
 }
 
+// Lo pegado en META_USER_TOKEN puede llevar espacios, saltos o texto alrededor: se sacan los tokens que contenga
+// (el más largo primero, que suele ser el ampliado).
+function tokensUsuario(): string[] {
+  const crudo = env("META_USER_TOKEN", "METAUSERTOKEN");
+  const m = crudo.match(/EAA[A-Za-z0-9]{20,}/g) || [];
+  return Array.from(new Set(m)).sort((a, b) => b.length - a.length);
+}
+
 // Token de la página para leer los mensajes. Sale de META_PAGE_TOKEN, o se obtiene una vez con META_USER_TOKEN
 // (token de usuario largo) y se guarda: el token de página que da un token de usuario largo no caduca.
 export async function tokenPagina(): Promise<{ token: string; pagina: string; ig?: string } | null> {
   const { leer, guardar } = await import("./store");
   const guardado = await leer<{ token?: string; pagina?: string; ig?: string; de?: string }>("conexion_meta", {});
-  const usuario = env("META_USER_TOKEN", "METAUSERTOKEN");
+  const usuario = tokensUsuario()[0] || "";
   const huella = usuario ? usuario.slice(-12) : "";
   if (guardado.token && guardado.pagina && (!usuario || guardado.de === huella)) return { token: guardado.token, pagina: guardado.pagina, ig: guardado.ig };
   const fijo = env("META_PAGE_TOKEN", "METAPAGETOKEN");
@@ -221,7 +229,9 @@ export async function tokenPagina(): Promise<{ token: string; pagina: string; ig
 // Prueba de acceso a los mensajes directos de Instagram (API de conversaciones de Meta). Solo recuentos y permisos.
 export async function pruebaDMs() {
   const out: Record<string, unknown> = {};
-  const ut = env("META_USER_TOKEN", "METAUSERTOKEN");
+  const candidatos = tokensUsuario();
+  out.usuario_candidatos = candidatos.map((t) => t.length);
+  const ut = candidatos[0];
   if (ut) {
     try { const pm = await graph<{ data: { permission: string; status: string }[] }>("me/permissions", { access_token: ut }); out.usuario_permisos = (pm.data || []).map((p) => `${p.permission}:${p.status}`); } catch (e) { out.usuario_permisos_error = String(e).slice(0, 200); }
     try { const ac = await graph<{ data: { id: string; name: string; access_token?: string; instagram_business_account?: { id: string } }[] }>("me/accounts", { fields: "id,name,access_token,instagram_business_account", access_token: ut }); out.usuario_paginas = (ac.data || []).map((p) => ({ nombre: p.name, ig: Boolean(p.instagram_business_account), token: Boolean(p.access_token) })); } catch (e) { out.usuario_paginas_error = String(e).slice(0, 200); }
