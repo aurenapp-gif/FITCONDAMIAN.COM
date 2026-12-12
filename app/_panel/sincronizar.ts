@@ -2,6 +2,7 @@
 import { AGENTE, enParalelo, ninjo, ninjoHerramienta, ninjoHerramientaTextos, ninjoListo } from "./ninjo";
 import { guardar, guardarImagen, leer, marcarSync } from "./store";
 import { anunciosMeta, competenciaMeta, creativosMeta, historiasMeta, instagramMeta, metaListo, perfilMeta, publicacionesMeta, seguidoresDetalle, type Creativo, type Historia } from "./meta";
+import { ghlListo, syncGHL } from "./ghl";
 import { syncComentarios, syncDMs, type ComentarioIG, type ConvDM } from "./dms";
 import { hotmartListo, stripeListo, type Venta, ventasHotmart, ventasStripe } from "./ventas";
 
@@ -563,6 +564,7 @@ export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, 
     if (ninjoListo()) { try { informe.rapida = await syncRapida(); } catch (e) { informe.rapida = { error: e instanceof Error ? e.message : String(e) }; } }
     try { informe.meta = await syncMeta(historico); } catch (e) { informe.meta = { error: e instanceof Error ? e.message : String(e) }; }
     try { informe.historias = await syncHistorias(); } catch (e) { informe.historias = { error: e instanceof Error ? e.message : String(e) }; }
+    if (ghlListo()) { try { informe.agendas = await syncGHL(); } catch (e) { informe.agendas = { error: e instanceof Error ? e.message : String(e) }; } }
     try { informe.ventas = await syncVentas(); } catch (e) { informe.ventas = { error: e instanceof Error ? e.message : String(e) }; }
     // Mensajes directos de Instagram leídos de Meta (sustituyen a Ninjo) y comentarios para el lead magnet.
     if (!ninjoListo()) {

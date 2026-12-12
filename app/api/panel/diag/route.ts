@@ -6,6 +6,7 @@ import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "
 import { leer } from "../../../_panel/store";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
 import { syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
+import { ghlListo, syncGHL } from "../../../_panel/ghl";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
 // y devuelve solo los recuentos, nunca las conversaciones.
@@ -20,6 +21,10 @@ export async function GET(req: Request) {
   if (q._aperturas) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+  }
+  if (q._ghl) {
+    if (!ghlListo()) return NextResponse.json({ error: "Faltan GHL_TOKEN y GHL_LOCATION_ID" });
+    try { return NextResponse.json(await syncGHL()); } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
   if (q._syncdms) {
     try { return NextResponse.json(await syncDMs(Number(q.seg || 240) * 1000, q.objetivo || undefined)); } catch (e) { return NextResponse.json({ error: String(e) }); }
@@ -186,7 +191,7 @@ export async function GET(req: Request) {
   }
   if (q._entorno) {
     // Solo nombres y longitud de las variables de conexión, nunca sus valores.
-    const nombres = Object.keys(process.env).filter((k) => /meta|fb|facebook|insta|ig_|hotmart|stripe|ads|token|cuenta|account/i.test(k) && !/^(VERCEL|NEXT|NODE|npm_|TURBO)/.test(k));
+    const nombres = Object.keys(process.env).filter((k) => /meta|fb|facebook|insta|ig_|hotmart|stripe|ads|token|cuenta|account|ghl/i.test(k) && !/^(VERCEL|NEXT|NODE|npm_|TURBO)/.test(k));
     return NextResponse.json({ entorno: process.env.VERCEL_ENV, commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7), variables: nombres.sort().map((k) => ({ nombre: k, largo: (process.env[k] || "").length })) });
   }
   if (q._meta) {
