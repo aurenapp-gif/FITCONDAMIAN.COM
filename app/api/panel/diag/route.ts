@@ -22,6 +22,25 @@ export async function GET(req: Request) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
   }
+  if (q._resumen) {
+    // Resumen diario desde una fecha: Instagram, anuncios, embudo de DMs, agendas y ventas (solo números).
+    const desde = String(q._resumen);
+    const [emb, ig, ads, ag, ve] = await Promise.all([
+      leer<Record<string, Record<string, unknown>>>("embudo", {}), leer<{ altas_dia?: Record<string, number>; bajas_dia?: Record<string, number>; seguidores_dia?: Record<string, number> }>("instagram", {}),
+      leer<{ filas?: { fecha: string; seguidores: number; gasto: number; conversaciones?: number }[] }>("anuncios", {}), leer<{ reservada: string; fecha: string; estado: string }[]>("agendas", []),
+      leer<{ fecha: string; estado: string; importe: number; moneda: string }[]>("ventas", []),
+    ]);
+    const dias: Record<string, Record<string, number | string>> = {};
+    const d = (k: string) => (dias[k] ||= { dia: k });
+    const ORIG = ["bienvenida", "saludo", "historia", "leadmagnet", "comentario", "palabra", "mensaje"];
+    Object.entries(emb).filter(([k]) => k >= desde).forEach(([k, v]) => { const x = d(k); x.fuente = String(v.fuente || "ninjo"); x.entran = ORIG.reduce((t, o) => t + (Number(v[`${o}_entran`]) || 0), 0); x.inbound = Number(v.mensaje_entran || 0) + Number(v.palabra_entran || 0) + Number(v.leadmagnet_entran || 0); x.aperturas = ["b", "s", "h", "o"].reduce((t, a) => t + (Number(v[`ap_${a}`]) || 0), 0); x.ap_resp = ["b", "s", "h", "o"].reduce((t, a) => t + (Number(v[`ap_${a}_resp`]) || 0), 0); x.conv = Number(v.k_conv || 0); x.ofertas = Number(v.k_ofertas || 0); x.datos = Number(v.k_datos || 0); });
+    Object.entries(ig.altas_dia || {}).filter(([k]) => k >= desde).forEach(([k, v]) => { d(k).altas = v; d(k).bajas = (ig.bajas_dia || {})[k] ?? ""; });
+    Object.entries(ig.seguidores_dia || {}).filter(([k]) => k >= desde).forEach(([k, v]) => { d(k).seguidores = v; });
+    (ads.filas || []).filter((f) => f.fecha >= desde).forEach((f) => { const x = d(f.fecha); x.gasto = Math.round(((Number(x.gasto) || 0) + f.gasto) * 100) / 100; x.seg_ads = (Number(x.seg_ads) || 0) + (f.seguidores || 0); });
+    ag.filter((a) => a.estado !== "CANCELLED" && String(a.reservada).slice(0, 10) >= desde).forEach((a) => { const x = d(String(a.reservada).slice(0, 10)); x.agendadas = (Number(x.agendadas) || 0) + 1; });
+    ve.filter((v) => ["APPROVED", "COMPLETE", "PAID"].includes(v.estado) && String(v.fecha).slice(0, 10) >= desde).forEach((v) => { const x = d(String(v.fecha).slice(0, 10)); x.ventas = (Number(x.ventas) || 0) + 1; x.importe = Math.round(((Number(x.importe) || 0) + v.importe) * 100) / 100; });
+    return NextResponse.json(Object.values(dias).sort((a, b) => String(a.dia).localeCompare(String(b.dia))));
+  }
   if (q._ghl) {
     if (!ghlListo()) return NextResponse.json({ error: "Faltan GHL_TOKEN y GHL_LOCATION_ID" });
     try { return NextResponse.json(await syncGHL()); } catch (e) { return NextResponse.json({ error: String(e) }); }
