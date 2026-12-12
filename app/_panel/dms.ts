@@ -103,7 +103,8 @@ export async function syncDMs(presupuestoMs = 120000, objetivo?: string): Promis
       extra++; mensajesExtra += (r.data || []).length;
     }
     const msgs = Array.from(porId.values()).sort((a, b) => a.t.localeCompare(b.t));
-    cache[c.id] = { id: c.id, pid: persona?.id || prev?.pid || "", u: persona?.username || prev?.u || "", upd: c.updated_time, msgs, completo: !after || Boolean(prev?.completo) };
+    // Con más de 300 mensajes se da por leída (no se vuelve a intentar en cada pasada).
+    cache[c.id] = { id: c.id, pid: persona?.id || prev?.pid || "", u: persona?.username || prev?.u || "", upd: c.updated_time, msgs, completo: !after || Boolean(prev?.completo) || extra >= 6 };
     if (prev) actualizadas++; else nuevas++;
   };
 
@@ -137,16 +138,27 @@ export async function syncDMs(presupuestoMs = 120000, objetivo?: string): Promis
     let url: string | null = continuar ? (est.next as string) : `${tp.pagina}/conversations`;
     let params: Record<string, string> = continuar ? {} : inicio;
     if (!continuar) est.hasta = undefined;
+    // Mientras el listado pasa por conversaciones ya guardadas, se lista en ligero (solo id y fecha) y solo se leen las que cambiaron.
+    const ups = Object.values(cache).map((c) => c.upd).sort();
+    const masViejoGuardado = ups.length > 50 ? ups[0] : "";
+    let ligero = Boolean(masViejoGuardado) && (!est.hasta || est.hasta > masViejoGuardado);
     while (url && queda() > 20000) {
       let r;
-      try { r = await leerPagina(url, params); } catch (e) { est.error = String(e).slice(0, 200); est.next = undefined; est.hasta = undefined; break; }
+      const p = { ...params, platform: "instagram", ...(ligero ? { fields: "id,updated_time", limit: "100" } : { fields: campos, limit: "25" }) };
+      try { r = await leerPagina(url, p); } catch (e) { est.error = String(e).slice(0, 200); est.next = undefined; est.hasta = undefined; break; }
       params = {};
-      for (const c of r.data || []) {
-        if (!est.tope || c.updated_time > est.tope) est.tope = c.updated_time;
-        const prev = cache[c.id];
-        if (!prev || prev.upd < c.updated_time || !prev.completo) await procesar(c);
-        est.hasta = c.updated_time;
+      for (const c0 of r.data || []) {
+        if (queda() < 15000) break;
+        if (!est.tope || c0.updated_time > est.tope) est.tope = c0.updated_time;
+        const prev = cache[c0.id];
+        if (!prev || prev.upd < c0.updated_time || !prev.completo) {
+          const c = ligero ? await grafoPagina<RawConv>(c0.id, { fields: `id,updated_time,participants,messages.limit(50){${CAMPOS_MIN}}` }, tp.token) : c0;
+          await procesar(c);
+        }
+        est.hasta = c0.updated_time;
       }
+      if (queda() < 15000) { est.next = url; break; } // se repite esta página la próxima vez
+      if (ligero && est.hasta && est.hasta < masViejoGuardado) ligero = false;
       url = r.paging?.next || null;
       est.next = url;
       if (est.hasta && est.hasta.slice(0, 10) < est.objetivo) { est.next = null; break; }
