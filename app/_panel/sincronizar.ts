@@ -105,7 +105,7 @@ const sinAcentos = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0
 function tipoApertura(texto: string): "b" | "s" | "o" | "h" | null {
   const n = sinAcentos(texto);
   if ((n.includes("pillado") && n.includes("movil")) || n.includes("darte la bienvenida")) return "b";
-  if (n.includes("llevo viendo") || n.includes("llevo un tiempo viendote") || n.includes("llevo viendote")) return "s";
+  if (n.includes("llevo viendo") || n.includes("llevo un tiempo viendote") || n.includes("llevo viendote") || n.includes("pregunta super rapida") || n.includes("desde que me sigues")) return "s";
   if (n.includes("darle algun consejo") || n.includes("video de trabajo a turnos")) return "o";
   if (n.includes("reaccionado a mi historia")) return "h";
   return null;
