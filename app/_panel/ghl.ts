@@ -4,7 +4,9 @@ import { enParalelo } from "./ninjo";
 import { guardar, leer, marcarSync } from "./store";
 
 const BASE = "https://services.leadconnectorhq.com";
-export const ghlListo = () => Boolean(process.env.GHL_TOKEN && process.env.GHL_LOCATION_ID);
+// Subcuenta de Fit con Damián (no es secreto: sale en la URL de GoHighLevel). Se puede cambiar con GHL_LOCATION_ID.
+const LOCATION = () => process.env.GHL_LOCATION_ID || "qQYjI95ee3x7LqmVxF6v";
+export const ghlListo = () => Boolean(process.env.GHL_TOKEN);
 
 async function ghl<T>(ruta: string, query: Record<string, string> = {}): Promise<T> {
   const url = new URL(ruta, BASE);
@@ -22,7 +24,7 @@ const ESTADOS: Record<string, string> = { cancelled: "CANCELLED", showed: "SHOWE
 const iso = (t?: string) => (t ? new Date(t).toISOString() : "");
 
 export async function syncGHL(): Promise<Record<string, unknown>> {
-  const loc = String(process.env.GHL_LOCATION_ID);
+  const loc = LOCATION();
   const { calendars = [] } = await ghl<{ calendars?: { id: string; name: string }[] }>("/calendars/", { locationId: loc });
   const desde = String(Date.now() - 400 * 864e5), hasta = String(Date.now() + 90 * 864e5);
   const eventos: (Evento & { cal: string })[] = [];

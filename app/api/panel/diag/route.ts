@@ -81,7 +81,7 @@ export async function GET(req: Request) {
     return NextResponse.json(Object.values(dias).sort((a, b) => String(a.dia).localeCompare(String(b.dia))));
   }
   if (q._ghl) {
-    if (!ghlListo()) return NextResponse.json({ error: "Faltan GHL_TOKEN y GHL_LOCATION_ID" });
+    if (!ghlListo()) return NextResponse.json({ error: "Falta GHL_TOKEN" });
     try { return NextResponse.json(await syncGHL()); } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
   if (q._syncdms) {
