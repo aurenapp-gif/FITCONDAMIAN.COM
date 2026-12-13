@@ -13,7 +13,12 @@ async function ghl<T>(ruta: string, query: Record<string, string> = {}): Promise
   Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
   const r = await fetch(url, { headers: { Authorization: `Bearer ${process.env.GHL_TOKEN}`, Version: "2021-04-15", Accept: "application/json" }, cache: "no-store" });
   const j = (await r.json().catch(() => ({}))) as T & { message?: string | string[] };
-  if (!r.ok) throw new Error(`GoHighLevel ${r.status} en ${ruta}: ${String(j.message || "").slice(0, 160)}`);
+  if (!r.ok) {
+    const pista = r.status === 401 || r.status === 403
+      ? " (revisa que el token sea de esta subcuenta y tenga View Calendars, View Calendar Events y View Contacts)"
+      : "";
+    throw new Error(`GoHighLevel ${r.status} en ${ruta}: ${String(j.message || "").slice(0, 160)}${pista}`);
+  }
   return j;
 }
 
