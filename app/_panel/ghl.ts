@@ -1,5 +1,6 @@
-// Calendario de GoHighLevel (LeadConnector API v2) con un token de integración privada de solo lectura.
-// Variables: GHL_TOKEN y GHL_LOCATION_ID. Sustituye a las agendas que antes llegaban por Ninjo.
+// Calendario de GoHighLevel (LeadConnector API v2) con un token de integración privada.
+// Leer: View Calendars, View Calendar Events, View Contacts. Cancelar, reprogramar y marcar asistencia: Edit Calendar Events.
+// Variables: GHL_TOKEN (y opcional GHL_LOCATION_ID). Sustituye a las agendas que antes llegaban por Ninjo.
 import { enParalelo } from "./ninjo";
 import { guardar, leer, marcarSync } from "./store";
 
@@ -8,25 +9,59 @@ const BASE = "https://services.leadconnectorhq.com";
 const LOCATION = () => process.env.GHL_LOCATION_ID || "qQYjI95ee3x7LqmVxF6v";
 export const ghlListo = () => Boolean(process.env.GHL_TOKEN);
 
-async function ghl<T>(ruta: string, query: Record<string, string> = {}): Promise<T> {
+async function ghl<T>(ruta: string, query: Record<string, string> = {}, envio?: { metodo: "PUT"; cuerpo: unknown }): Promise<T> {
   const url = new URL(ruta, BASE);
   Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${process.env.GHL_TOKEN}`, Version: "2021-04-15", Accept: "application/json" }, cache: "no-store" });
+  const r = await fetch(url, {
+    method: envio?.metodo || "GET",
+    headers: { Authorization: `Bearer ${process.env.GHL_TOKEN}`, Version: "2021-04-15", Accept: "application/json", ...(envio ? { "Content-Type": "application/json" } : {}) },
+    body: envio ? JSON.stringify(envio.cuerpo) : undefined,
+    cache: "no-store",
+  });
   const j = (await r.json().catch(() => ({}))) as T & { message?: string | string[] };
   if (!r.ok) {
     const pista = r.status === 401 || r.status === 403
-      ? " (revisa que el token sea de esta subcuenta y tenga View Calendars, View Calendar Events y View Contacts)"
+      ? envio
+        ? " (al token de GoHighLevel le falta el permiso Edit Calendar Events)"
+        : " (revisa que el token sea de esta subcuenta y tenga View Calendars, View Calendar Events y View Contacts)"
       : "";
-    throw new Error(`GoHighLevel ${r.status} en ${ruta}: ${String(j.message || "").slice(0, 160)}${pista}`);
+    const msg = Array.isArray(j.message) ? j.message.join(" · ") : String(j.message || "");
+    const e = new Error(`GoHighLevel ${r.status}: ${msg.slice(0, 160)}${pista}`) as Error & { status?: number };
+    e.status = r.status;
+    throw e;
   }
   return j;
+}
+
+// Horas en hora de Madrid con su desfase (2026-12-14T16:00:00.000+01:00), como las guardaba Ninjo.
+function desfaseMadrid(ms: number): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000) / 60000);
+}
+export function horaMadrid(t?: string | number): string {
+  if (t === undefined || t === "") return "";
+  const ms = new Date(t).getTime();
+  if (!Number.isFinite(ms)) return "";
+  const off = desfaseMadrid(ms), a = Math.abs(off);
+  const local = new Date(ms + off * 60000).toISOString().slice(0, 19);
+  return `${local}.000${off >= 0 ? "+" : "-"}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
+}
+// "2026-12-14T16:00" escrito en hora de Madrid → instante real.
+export function deHoraMadrid(local: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);
+  if (!m) return null;
+  const supuesto = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  let ms = supuesto - desfaseMadrid(supuesto) * 60000;
+  ms = supuesto - desfaseMadrid(ms) * 60000;
+  return ms;
 }
 
 type Evento = { id: string; title?: string; calendarId?: string; contactId?: string; startTime?: string; dateAdded?: string; appointmentStatus?: string; deleted?: boolean };
 type Contacto = { firstName?: string; lastName?: string; email?: string; phone?: string; tags?: string[] };
 type Agenda = { id: string; contacto: string; fecha: string; reservada: string; estado: string; origen: string; nombre: string; instagram: string; telefono: string; setter: string; email: string; calendario?: string; ghl?: string };
-const ESTADOS: Record<string, string> = { cancelled: "CANCELLED", showed: "SHOWED", noshow: "NO_SHOW", confirmed: "CONFIRMED", new: "BOOKED", invalid: "CANCELLED" };
-const iso = (t?: string) => (t ? new Date(t).toISOString() : "");
+const ESTADOS: Record<string, string> = { cancelled: "CANCELLED", showed: "SHOWED", noshow: "NO_SHOW", confirmed: "CONFIRMED", new: "BOOKED", invalid: "CANCELLED", active: "CONFIRMED", booked: "BOOKED" };
+const iso = (t?: string) => horaMadrid(t);
 
 export async function syncGHL(): Promise<Record<string, unknown>> {
   const loc = LOCATION();
@@ -55,7 +90,7 @@ export async function syncGHL(): Promise<Record<string, unknown>> {
     const igual = guardadas.find((a) => a.ghl === e.id || a.id === e.id) || guardadas.find((a) => !a.ghl && Math.abs(new Date(a.fecha).getTime() - new Date(fecha).getTime()) < 10 * 60000 &&
       ((email && a.email === email) || (tel && String(a.telefono || "").replace(/\D/g, "").slice(-9) === tel)));
     const datos = { fecha, estado: ESTADOS[String(e.appointmentStatus || "").toLowerCase()] || String(e.appointmentStatus || "BOOKED").toUpperCase(), ghl: e.id, calendario: e.cal };
-    if (igual) { Object.assign(igual, datos, { reservada: igual.reservada || iso(e.dateAdded) }); actualizadas++; }
+    if (igual) { Object.assign(igual, datos, { reservada: e.dateAdded ? iso(e.dateAdded) : igual.reservada }); actualizadas++; }
     else {
       guardadas.push({ id: e.id, contacto: e.contactId || "", reservada: iso(e.dateAdded) || fecha, origen: "ghl", nombre: [ct.firstName, ct.lastName].filter(Boolean).join(" ") || String(e.title || "").split(" - ")[0],
         instagram: "", telefono: String(ct.phone || ""), setter: "", email, ...datos });
@@ -65,4 +100,38 @@ export async function syncGHL(): Promise<Record<string, unknown>> {
   guardadas.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   await guardar("agendas", guardadas); await marcarSync("agendas"); await marcarSync("ghl");
   return { calendarios: calendars.length, eventos: eventos.length, nuevas, actualizadas, total: guardadas.length };
+}
+
+// ----- Cambios desde el panel -----
+export type AccionCita = "cancelar" | "asistio" | "novino" | "pendiente" | "reprogramar";
+const ESTADO_GHL: Record<Exclude<AccionCita, "reprogramar">, string> = { cancelar: "cancelled", asistio: "showed", novino: "noshow", pendiente: "confirmed" };
+const idGHL = (a: Agenda) => a.ghl || (/^[A-Za-z0-9]{12,40}$/.test(a.id) ? a.id : "");
+
+export async function cambiarCita(id: string, accion: AccionCita, nuevaHora?: string): Promise<{ estado: string; fecha: string }> {
+  const agendas = await leer<Agenda[]>("agendas", []);
+  const a = agendas.find((x) => x.id === id);
+  if (!a) throw Object.assign(new Error("No encuentro esa llamada."), { status: 404 });
+  const ev = idGHL(a);
+  if (!ev) throw Object.assign(new Error("Esta llamada no está en GoHighLevel (es antigua, de Ninjo)."), { status: 400 });
+  const ruta = `/calendars/events/appointments/${encodeURIComponent(ev)}`;
+  let cuerpo: Record<string, unknown>;
+  if (accion === "reprogramar") {
+    const inicio = deHoraMadrid(nuevaHora || "");
+    if (inicio === null) throw Object.assign(new Error("Fecha u hora no válida."), { status: 400 });
+    if (inicio < Date.now() - 5 * 60000) throw Object.assign(new Error("La nueva hora ya ha pasado."), { status: 400 });
+    // Se mantiene la duración de la cita.
+    const act = await ghl<Record<string, unknown>>(ruta);
+    const cita = ((act.appointment || act.event || act) as { startTime?: string; endTime?: string });
+    const dur = cita.startTime && cita.endTime ? new Date(cita.endTime).getTime() - new Date(cita.startTime).getTime() : 0;
+    const fin = inicio + (dur > 0 && dur < 6 * 3600000 ? dur : 30 * 60000);
+    cuerpo = { startTime: horaMadrid(inicio), endTime: horaMadrid(fin) };
+  } else {
+    cuerpo = { appointmentStatus: ESTADO_GHL[accion] };
+  }
+  await ghl(ruta, {}, { metodo: "PUT", cuerpo });
+  if (accion === "reprogramar") { a.fecha = horaMadrid(deHoraMadrid(nuevaHora || "") as number); if (a.estado === "CANCELLED" || a.estado === "NO_SHOW") a.estado = "CONFIRMED"; }
+  else a.estado = ESTADOS[ESTADO_GHL[accion]];
+  agendas.sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)));
+  await guardar("agendas", agendas);
+  return { estado: a.estado, fecha: a.fecha };
 }

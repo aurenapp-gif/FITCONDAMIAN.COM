@@ -7,7 +7,9 @@ type Origen = "bienvenida" | "saludo" | "historia" | "leadmagnet" | "comentario"
 type DetPerdida = { estado: Record<string, number>; turnos: Record<string, number>; cat: Record<string, number>; ej: Record<string, string[]> };
 type PerdidasDia = { p1_franja: Record<string, number>; p1_perdidas_franja: Record<string, number>; p1_seguimiento: number; p1_sin_seguimiento: number; p2: DetPerdida; p3: DetPerdida; sin_contestar: { u: string; c: string; ult: string; h: number }[]; datos: { u: string; c: string }[] };
 type DiaEmbudo = { fecha: string; ids?: Partial<Record<Origen, string[]>>; pd?: Partial<Record<Origen, PerdidasDia>> } & Record<string, unknown>;
-type Agenda = { id: string; contacto: string; fecha: string; reservada: string; estado: string; nombre: string; instagram: string; telefono: string; setter: string; email?: string };
+type Agenda = { id: string; contacto: string; fecha: string; reservada: string; estado: string; nombre: string; instagram: string; telefono: string; setter: string; email?: string; ghl?: string };
+// Citas que se pueden cambiar en GoHighLevel desde el panel (las antiguas de Ninjo, no).
+const enGHL = (a: Agenda) => Boolean(a.ghl) || /^[A-Za-z0-9]{12,40}$/.test(a.id);
 type Venta = { id: string; fuente: "hotmart" | "stripe" | "manual"; fecha: string; estado: string; importe: number; neto?: number; comision?: number; moneda: string; producto: string; email: string; nombre: string; metodo?: string; agendaId?: string; nota?: string };
 const COBRADAS = new Set(["APPROVED", "COMPLETE", "PAID"]);
 type Resultado = { asistio: "" | "si" | "no"; vendido: "" | "si" | "no"; importe: number | null; motivo?: string; nota?: string };
@@ -308,7 +310,12 @@ function FilaBarra({ etiqueta, valor, max, derecha, tono = "neutro", sub }: { et
 }
 
 // ---------- Panel ----------
-export default function PanelClient({ datos, almacen, conexiones }: { datos: Datos; almacen: boolean; conexiones: Conexiones }) {
+export default function PanelClient({ datos: datosIniciales, almacen, conexiones }: { datos: Datos; almacen: boolean; conexiones: Conexiones }) {
+  // Cambios hechos en GoHighLevel desde el panel (cancelar, reprogramar, asistencia), aplicados sin recargar.
+  const [cambiosCita, setCambiosCita] = useState<Record<string, { estado: string; fecha: string }>>({});
+  const datos = useMemo(() => (Object.keys(cambiosCita).length
+    ? { ...datosIniciales, agendas: datosIniciales.agendas.map((a) => (cambiosCita[a.id] ? { ...a, ...cambiosCita[a.id] } : a)) }
+    : datosIniciales), [datosIniciales, cambiosCita]);
   const [pestana, setPestana] = useState<Pestana>("resumen");
   // Periodo: "mes", N días hacia atrás o una semana concreta ("sem:AAAA-MM-DD", su lunes).
   const [periodo, setPeriodo] = useState<number | "mes" | string>("mes");
@@ -805,6 +812,11 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
     if (nuevo.vendido !== "si") nuevo.importe = null;
     setResultados((r) => ({ ...r, [id]: nuevo }));
     setError("");
+    // Si cambia «¿Vino?», también se marca en GoHighLevel (presentada / no presentada).
+    const ag = datos.agendas.find((a) => a.id === id);
+    if (ag && enGHL(ag) && cambios.asistio !== undefined && nuevo.asistio !== prev.asistio) {
+      accionCita(id, nuevo.asistio === "si" ? "asistio" : nuevo.asistio === "no" ? "novino" : "pendiente", undefined, "aviso");
+    }
     try {
       const r = await fetch("/api/panel/resultados", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...nuevo }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Error");
@@ -813,6 +825,26 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
       setError(`No se ha guardado: ${err instanceof Error ? err.message : "error"}. Vuelve a intentarlo.`);
     }
   }
+
+  // Cambiar una llamada en GoHighLevel. modo "aviso": lo de GHL va aparte de lo guardado en el panel.
+  const [citaOcupada, setCitaOcupada] = useState("");
+  const [reprogramando, setReprogramando] = useState<{ id: string; fecha: string } | null>(null);
+  async function accionCita(id: string, accion: "cancelar" | "asistio" | "novino" | "pendiente" | "reprogramar", fecha?: string, modo?: "aviso") {
+    if (!modo) { setCitaOcupada(id); setError(""); }
+    try {
+      const r = await fetch("/api/panel/cita", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, accion, fecha }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Error");
+      setCambiosCita((c) => ({ ...c, [id]: j.agenda }));
+      if (accion === "reprogramar") setReprogramando(null);
+    } catch (err) {
+      const m = err instanceof Error ? err.message : "error";
+      setError(modo ? `Guardado en el panel, pero no en GoHighLevel: ${m}` : `No se ha podido cambiar en GoHighLevel: ${m}`);
+    } finally { if (!modo) setCitaOcupada(""); }
+  }
+  const cancelarCita = (l: Agenda) => {
+    if (window.confirm(`¿Cancelar la llamada de ${l.nombre || "esta persona"} del ${fechaHora(l.fecha)}?\n\nSe cancela en GoHighLevel y se lanzan sus avisos de cancelación.`)) accionCita(l.id, "cancelar");
+  };
 
   const vacio = { fecha: hoyMadrid(), importe: "", neto: "", nombre: "", email: "", producto: "", metodo: "Transferencia", agendaId: "", nota: "" };
   const [formVenta, setFormVenta] = useState<typeof vacio | null>(null);
@@ -1791,6 +1823,25 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                             {l.telefono && <a href={`tel:${l.telefono}`}>{l.telefono}</a>}
                             {l.setter === "sí" && <span className="pn-pill tono-neutro">la agendó el setter</span>}
                           </div>
+                          {enGHL(l) && !l.cancelada && (!l.pasada || l.asistio === "no") && (
+                            reprogramando?.id === l.id ? (
+                              <form className="pn-cita-repro" onSubmit={(ev) => { ev.preventDefault(); accionCita(l.id, "reprogramar", reprogramando.fecha); }}>
+                                <input type="date" required value={reprogramando.fecha.slice(0, 10)} min={hoy} aria-label={`Nuevo día para ${l.nombre}`}
+                                  onChange={(ev) => setReprogramando({ id: l.id, fecha: `${ev.target.value}T${reprogramando.fecha.slice(11, 16)}` })} />
+                                <input type="time" required value={reprogramando.fecha.slice(11, 16)} step={300} aria-label={`Nueva hora para ${l.nombre}`}
+                                  onChange={(ev) => setReprogramando({ id: l.id, fecha: `${reprogramando.fecha.slice(0, 10)}T${ev.target.value}` })} />
+                                <div>
+                                  <button type="submit" className="pn-cita-btn is-principal" disabled={citaOcupada === l.id}>{citaOcupada === l.id ? "Guardando…" : "Guardar"}</button>
+                                  <button type="button" className="pn-cita-btn" onClick={() => setReprogramando(null)}>Volver</button>
+                                </div>
+                              </form>
+                            ) : (
+                              <div className="pn-cita-acciones">
+                                <button type="button" className="pn-cita-btn" disabled={citaOcupada === l.id} onClick={() => setReprogramando({ id: l.id, fecha: String(l.fecha).slice(0, 16) })}>Reprogramar</button>
+                                {!l.pasada && <button type="button" className="pn-cita-btn is-peligro" disabled={citaOcupada === l.id} onClick={() => cancelarCita(l)}>{citaOcupada === l.id ? "…" : "Cancelar"}</button>}
+                              </div>
+                            )
+                          )}
                           {l.pasada && !l.cancelada && (
                             <div className="pn-cita-marcar">
                               <span>¿Vino?</span><SiNo valor={l.asistio} etiqueta={`¿Vino ${l.nombre}?`} onCambio={(v) => marcar(l.id, { asistio: v })} />
@@ -1811,7 +1862,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                 );
               })}
             </div>
-            <p className="pn-sub">Llamadas del calendario de GoHighLevel (las lee Ninjo; se actualiza cada hora y al abrir el panel). El importe se pone en «Llamadas y ventas».</p>
+            <p className="pn-sub">Llamadas del calendario de GoHighLevel (se actualiza cada hora). Cancelar, reprogramar y «¿Vino?» se guardan también en GoHighLevel. El importe se pone en «Llamadas y ventas».</p>
           </>
         )}
 
@@ -2295,7 +2346,7 @@ export default function PanelClient({ datos, almacen, conexiones }: { datos: Dat
                 </details>
               )}
             </Seccion>
-            <Seccion titulo="Marca cada llamada" sub={hayVentasAuto ? "Las compras de Hotmart/Stripe con el mismo correo se marcan solas (etiqueta auto). Lo que marques aquí manda." : "Si en GoHighLevel la marcaste como presentada o no, ya aparece marcada; lo que marques aquí manda."} accion={pendientes > 0 ? <span className="pn-badge pn-badge-g">{pendientes} pendientes</span> : undefined}>
+            <Seccion titulo="Marca cada llamada" sub={hayVentasAuto ? "Las compras de Hotmart/Stripe con el mismo correo se marcan solas (etiqueta auto). Lo que marques aquí manda." : "Si en GoHighLevel la marcaste como presentada o no, ya aparece marcada. Lo que marques en «¿Vino?» se guarda también en GoHighLevel."} accion={pendientes > 0 ? <span className="pn-badge pn-badge-g">{pendientes} pendientes</span> : undefined}>
               {error && <p className="pn-err" role="alert">{error}</p>}
               <div className="pn-tablewrap">
                 <table className="pn-table">

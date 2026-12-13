@@ -293,6 +293,17 @@
 .pn-cita-datos .pn-pill { align-self: flex-start; font-size: 10px; padding: 1px 6px; }
 .pn-cita-marcar { display: grid; grid-template-columns: auto 1fr; gap: 4px 6px; align-items: center; font-size: 11px; color: var(--pn-muted); margin-top: 4px; }
 .pn-cita-marcar .pn-seg button { padding: 3px 8px; font-size: 11px; }
+.pn-cita-acciones { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.pn-cita-btn { font: inherit; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--pn-line); background: #fff; color: var(--pn-ink); cursor: pointer; }
+.pn-cita-btn:hover { border-color: var(--pn-ink); }
+.pn-cita-btn:disabled { opacity: .5; cursor: default; }
+.pn-cita-btn.is-peligro { color: #b5482c; }
+.pn-cita-btn.is-peligro:hover { border-color: #b5482c; }
+.pn-cita-btn.is-principal { background: var(--pn-ink); color: #fff; border-color: var(--pn-ink); }
+.pn-cita-repro { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.pn-cita-repro input { font: inherit; font-size: 12px; padding: 3px 4px; border: 1px solid var(--pn-line); border-radius: 6px; min-width: 0; width: 100%; }
+.pn-cita-repro div { display: flex; gap: 4px; flex-wrap: wrap; }
+.pn-cita-repro .pn-cita-btn { padding: 3px 7px; }
 .pn-cita-imp { grid-column: 1 / -1; font-weight: 600; color: #2f8f5b; }
 @media (max-width: 1100px) { .pn-sem { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .pn-sem { grid-template-columns: 1fr; } .pn-sem-dia { min-height: 0; } .pn-sem-dia.is-pasado:not(:has(.pn-cita)) { display: none; } }
