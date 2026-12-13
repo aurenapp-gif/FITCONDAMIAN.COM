@@ -313,9 +313,10 @@ function FilaBarra({ etiqueta, valor, max, derecha, tono = "neutro", sub }: { et
 export default function PanelClient({ datos: datosIniciales, almacen, conexiones }: { datos: Datos; almacen: boolean; conexiones: Conexiones }) {
   // Cambios hechos en GoHighLevel desde el panel (cancelar, reprogramar, asistencia), aplicados sin recargar.
   const [cambiosCita, setCambiosCita] = useState<Record<string, { estado: string; fecha: string }>>({});
-  const datos = useMemo(() => (Object.keys(cambiosCita).length
-    ? { ...datosIniciales, agendas: datosIniciales.agendas.map((a) => (cambiosCita[a.id] ? { ...a, ...cambiosCita[a.id] } : a)) }
-    : datosIniciales), [datosIniciales, cambiosCita]);
+  const [citasNuevas, setCitasNuevas] = useState<Agenda[]>([]);
+  const datos = useMemo(() => (Object.keys(cambiosCita).length || citasNuevas.length
+    ? { ...datosIniciales, agendas: [...citasNuevas.filter((n) => !datosIniciales.agendas.some((a) => a.id === n.id)), ...datosIniciales.agendas].map((a) => (cambiosCita[a.id] ? { ...a, ...cambiosCita[a.id] } : a)) }
+    : datosIniciales), [datosIniciales, cambiosCita, citasNuevas]);
   const [pestana, setPestana] = useState<Pestana>("resumen");
   // Periodo: "mes", N días hacia atrás o una semana concreta ("sem:AAAA-MM-DD", su lunes).
   const [periodo, setPeriodo] = useState<number | "mes" | string>("mes");
@@ -842,6 +843,54 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       setError(modo ? `Guardado en el panel, pero no en GoHighLevel: ${m}` : `No se ha podido cambiar en GoHighLevel: ${m}`);
     } finally { if (!modo) setCitaOcupada(""); }
   }
+  // Agendar una llamada nueva en GoHighLevel.
+  const citaVacia = { calendario: "", dia: hoy, hora: "", nombre: "", email: "", telefono: "", instagram: "" };
+  const [formCita, setFormCita] = useState<typeof citaVacia | null>(null);
+  const [calendariosGhl, setCalendariosGhl] = useState<{ id: string; nombre: string; minutos: number }[]>([]);
+  const [huecos, setHuecos] = useState<string[] | null>(null);
+  const [errCita, setErrCita] = useState("");
+  const [okCita, setOkCita] = useState("");
+  const [guardandoCita, setGuardandoCita] = useState(false);
+  async function abrirAgendar() {
+    setErrCita(""); setOkCita("");
+    setFormCita((f) => f || { ...citaVacia });
+    try {
+      const r = await fetch("/api/panel/cita"); const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Error");
+      setCalendariosGhl(j.calendarios || []);
+      setFormCita((f) => (f && !f.calendario && j.calendarios?.[0] ? { ...f, calendario: j.calendarios[0].id } : f));
+    } catch (err) { setErrCita(`No se pueden leer los calendarios: ${err instanceof Error ? err.message : "error"}`); }
+  }
+  const calCita = formCita?.calendario, diaCita = formCita?.dia;
+  useEffect(() => {
+    if (!calCita || !diaCita) return;
+    let vivo = true; setHuecos(null);
+    fetch(`/api/panel/cita?calendario=${encodeURIComponent(calCita)}&dia=${diaCita}`).then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => { if (!vivo) return; if (!ok) { setErrCita(j.error || "Error"); setHuecos([]); } else setHuecos(j.huecos || []); })
+      .catch(() => vivo && setHuecos([]));
+    return () => { vivo = false; };
+  }, [calCita, diaCita]);
+  async function guardarCita(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!formCita) return;
+    if (!formCita.hora) { setErrCita("Elige la hora."); return; }
+    if (!formCita.email.trim() && !formCita.telefono.trim()) { setErrCita("Pon al menos el correo o el teléfono."); return; }
+    const fueraDeHueco = !(huecos || []).includes(formCita.hora);
+    if (fueraDeHueco && !window.confirm(`Las ${formCita.hora} no aparecen como hueco libre en el calendario. ¿Agendar igualmente?`)) return;
+    setGuardandoCita(true); setErrCita("");
+    try {
+      const r = await fetch("/api/panel/cita", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        accion: "agendar", calendario: formCita.calendario, inicio: `${formCita.dia}T${formCita.hora}`, nombre: formCita.nombre, email: formCita.email, telefono: formCita.telefono, instagram: formCita.instagram, fueraDeHueco }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Error");
+      setCitasNuevas((c) => [...c, j.agenda]);
+      setOkCita(`Agendada: ${j.agenda.nombre} el ${fechaHora(j.agenda.fecha)}. Ya está en GoHighLevel.`);
+      setSemana(Math.round((new Date(`${lunesDe(formCita.dia)}T12:00:00Z`).getTime() - new Date(`${lunesDe(hoy)}T12:00:00Z`).getTime()) / (7 * 864e5)));
+      setFormCita(null);
+    } catch (err) { setErrCita(`No se ha podido agendar: ${err instanceof Error ? err.message : "error"}`); }
+    finally { setGuardandoCita(false); }
+  }
+
   const cancelarCita = (l: Agenda) => {
     if (window.confirm(`¿Cancelar la llamada de ${l.nombre || "esta persona"} del ${fechaHora(l.fecha)}?\n\nSe cancela en GoHighLevel y se lanzan sus avisos de cancelación.`)) accionCita(l.id, "cancelar");
   };
@@ -1798,7 +1847,36 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               <div><b>{semana === 0 ? "Esta semana" : semana === 1 ? "La semana que viene" : semana === -1 ? "La semana pasada" : `Semana del ${dia(lunes)}`}</b><small>{dia(lunes)} – {dia(sumarDias(lunes, 6))}</small></div>
               <button type="button" className="pn-btn pn-btn-sec" onClick={() => setSemana((x) => x + 1)} aria-label="Semana siguiente">→</button>
               {semana !== 0 && <button type="button" className="pn-link" onClick={() => setSemana(0)}>Volver a esta semana</button>}
+              <button type="button" className="pn-btn pn-agendar-btn" onClick={() => (formCita ? setFormCita(null) : abrirAgendar())} aria-expanded={Boolean(formCita)}>{formCita ? "Cerrar" : "+ Agendar llamada"}</button>
             </div>
+            {okCita && <p className="pn-ok" role="status">{okCita}</p>}
+            {formCita && (
+              <form className="pn-form pn-agendar" onSubmit={guardarCita}>
+                <label>Calendario
+                  <select required value={formCita.calendario} onChange={(ev) => setFormCita({ ...formCita, calendario: ev.target.value, hora: "" })}>
+                    {!calendariosGhl.length && <option value="">Cargando…</option>}
+                    {calendariosGhl.map((c) => <option key={c.id} value={c.id}>{c.nombre} · {c.minutos} min</option>)}
+                  </select>
+                </label>
+                <label>Día<input type="date" required min={hoy} value={formCita.dia} onChange={(ev) => setFormCita({ ...formCita, dia: ev.target.value, hora: "" })} /></label>
+                <div className="pn-form-ancho pn-huecos">
+                  <span>Hora {formCita.hora && <b>· {formCita.hora}</b>}</span>
+                  {huecos === null ? <small>Buscando huecos libres…</small> : huecos.length ? (
+                    <div className="pn-chips" role="group" aria-label="Huecos libres">
+                      {huecos.map((h) => <button key={h} type="button" aria-pressed={formCita.hora === h} onClick={() => setFormCita({ ...formCita, hora: h })}>{h}</button>)}
+                    </div>
+                  ) : <small>No hay huecos libres ese día en este calendario.</small>}
+                  <label className="pn-huecos-otra">Otra hora<input type="time" step={300} value={huecos?.includes(formCita.hora) ? "" : formCita.hora} onChange={(ev) => setFormCita({ ...formCita, hora: ev.target.value })} /></label>
+                </div>
+                <label>Nombre<input type="text" required autoComplete="off" value={formCita.nombre} onChange={(ev) => setFormCita({ ...formCita, nombre: ev.target.value })} /></label>
+                <label>Instagram (opcional)<input type="text" autoComplete="off" placeholder="@usuario" value={formCita.instagram} onChange={(ev) => setFormCita({ ...formCita, instagram: ev.target.value })} /></label>
+                <label>Correo<input type="email" autoComplete="off" value={formCita.email} onChange={(ev) => setFormCita({ ...formCita, email: ev.target.value })} /></label>
+                <label>Teléfono<input type="tel" autoComplete="off" placeholder="600 000 000" value={formCita.telefono} onChange={(ev) => setFormCita({ ...formCita, telefono: ev.target.value })} /></label>
+                <p className="pn-sub pn-form-ancho">Se crea en GoHighLevel con su ficha (si ya existe por correo o teléfono, se usa esa) y se envían las confirmaciones que tenga configuradas el calendario. Hace falta el correo o el teléfono.</p>
+                {errCita && <p className="pn-err pn-form-ancho" role="alert">{errCita}</p>}
+                <div className="pn-form-ancho"><button type="submit" className="pn-btn" disabled={guardandoCita || !formCita.calendario}>{guardandoCita ? "Agendando…" : "Agendar llamada"}</button></div>
+              </form>
+            )}
             <div className="pn-kpis">
               <Kpi destacado etiqueta="Llamadas" valor={int(resSemana.total)} pie={`${int(resSemana.proximas)} por hacer · ${int(resSemana.canceladas)} canceladas`} />
               <Kpi etiqueta="Vinieron" valor={int(resSemana.vinieron)} pie={`${int(resSemana.novinieron)} no vinieron`} tono={resSemana.vinieron + resSemana.novinieron ? tonoObjetivo(ratio(resSemana.vinieron, resSemana.vinieron + resSemana.novinieron), OBJETIVOS.vienen) : "neutro"} />

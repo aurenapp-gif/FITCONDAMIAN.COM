@@ -1,5 +1,6 @@
 // Calendario de GoHighLevel (LeadConnector API v2) con un token de integración privada.
 // Leer: View Calendars, View Calendar Events, View Contacts. Cancelar, reprogramar y marcar asistencia: Edit Calendar Events.
+// Agendar desde el panel: además Edit Contacts (crea o actualiza la ficha de la persona).
 // Variables: GHL_TOKEN (y opcional GHL_LOCATION_ID). Sustituye a las agendas que antes llegaban por Ninjo.
 import { enParalelo } from "./ninjo";
 import { guardar, leer, marcarSync } from "./store";
@@ -9,7 +10,7 @@ const BASE = "https://services.leadconnectorhq.com";
 const LOCATION = () => process.env.GHL_LOCATION_ID || "qQYjI95ee3x7LqmVxF6v";
 export const ghlListo = () => Boolean(process.env.GHL_TOKEN);
 
-async function ghl<T>(ruta: string, query: Record<string, string> = {}, envio?: { metodo: "PUT"; cuerpo: unknown }): Promise<T> {
+async function ghl<T>(ruta: string, query: Record<string, string> = {}, envio?: { metodo: "PUT" | "POST"; cuerpo: unknown }): Promise<T> {
   const url = new URL(ruta, BASE);
   Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
   const r = await fetch(url, {
@@ -22,7 +23,7 @@ async function ghl<T>(ruta: string, query: Record<string, string> = {}, envio?: 
   if (!r.ok) {
     const pista = r.status === 401 || r.status === 403
       ? envio
-        ? " (al token de GoHighLevel le falta el permiso Edit Calendar Events)"
+        ? ruta.startsWith("/contacts") ? " (al token de GoHighLevel le falta el permiso Edit Contacts)" : " (al token de GoHighLevel le falta el permiso Edit Calendar Events)"
         : " (revisa que el token sea de esta subcuenta y tenga View Calendars, View Calendar Events y View Contacts)"
       : "";
     const msg = Array.isArray(j.message) ? j.message.join(" · ") : String(j.message || "");
@@ -134,4 +135,69 @@ export async function cambiarCita(id: string, accion: AccionCita, nuevaHora?: st
   agendas.sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)));
   await guardar("agendas", agendas);
   return { estado: a.estado, fecha: a.fecha };
+}
+
+// ----- Agendar desde el panel -----
+type Calendario = { id: string; name: string; slotDuration?: number; slotDurationUnit?: string; isActive?: boolean };
+export async function calendariosGHL(): Promise<{ id: string; nombre: string; minutos: number }[]> {
+  const { calendars = [] } = await ghl<{ calendars?: Calendario[] }>("/calendars/", { locationId: LOCATION() });
+  return calendars.filter((c) => c.isActive !== false).map((c) => ({
+    id: c.id, nombre: c.name,
+    minutos: Math.round((Number(c.slotDuration) || 30) * (String(c.slotDurationUnit || "mins").startsWith("hour") ? 60 : 1)),
+  }));
+}
+
+// Huecos libres de un día ("2026-12-14") en hora de Madrid ("16:00").
+export async function huecosGHL(calendario: string, dia: string): Promise<string[]> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw Object.assign(new Error("Día no válido."), { status: 400 });
+  const ini = deHoraMadrid(`${dia}T00:00`) as number;
+  const r = await ghl<Record<string, { slots?: string[] } | string>>(`/calendars/${encodeURIComponent(calendario)}/free-slots`,
+    { startDate: String(ini), endDate: String(ini + 864e5 - 1), timezone: "Europe/Madrid" });
+  const horas = new Set<string>();
+  Object.values(r).forEach((v) => { if (v && typeof v === "object" && Array.isArray(v.slots)) v.slots.forEach((t) => { const h = horaMadrid(t); if (h.slice(0, 10) === dia) horas.add(h.slice(11, 16)); }); });
+  return Array.from(horas).sort();
+}
+
+export type NuevaCita = { calendario: string; inicio: string; nombre: string; email?: string; telefono?: string; instagram?: string; fueraDeHueco?: boolean };
+export async function agendarGHL(n: NuevaCita): Promise<Agenda> {
+  const nombre = String(n.nombre || "").trim().slice(0, 80);
+  const email = String(n.email || "").trim().toLowerCase().slice(0, 120);
+  let telefono = String(n.telefono || "").replace(/[^\d+]/g, "").slice(0, 20);
+  if (/^[6789]\d{8}$/.test(telefono)) telefono = `+34${telefono}`;
+  const instagram = String(n.instagram || "").trim().replace(/^@/, "").replace(/[^\w.]/g, "").slice(0, 40);
+  if (!nombre) throw Object.assign(new Error("Falta el nombre."), { status: 400 });
+  if (!email && !telefono) throw Object.assign(new Error("Pon al menos el correo o el teléfono."), { status: 400 });
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error("El correo no es válido."), { status: 400 });
+  const inicio = deHoraMadrid(n.inicio);
+  if (inicio === null) throw Object.assign(new Error("Fecha u hora no válida."), { status: 400 });
+  if (inicio < Date.now() - 5 * 60000) throw Object.assign(new Error("Esa hora ya ha pasado."), { status: 400 });
+  const cal = (await calendariosGHL()).find((c) => c.id === n.calendario);
+  if (!cal) throw Object.assign(new Error("Elige un calendario."), { status: 400 });
+
+  // Ficha de la persona en GoHighLevel (si ya existe por correo o teléfono, se actualiza).
+  const [firstName, ...resto] = nombre.split(/\s+/);
+  const ct = await ghl<{ contact?: { id: string } }>("/contacts/upsert", {}, { metodo: "POST", cuerpo: {
+    locationId: LOCATION(), firstName, lastName: resto.join(" ") || undefined, email: email || undefined, phone: telefono || undefined, source: "Panel FCD",
+  } });
+  const contactId = ct.contact?.id;
+  if (!contactId) throw new Error("GoHighLevel no ha devuelto la ficha de la persona.");
+
+  const fin = inicio + cal.minutos * 60000;
+  const cita = await ghl<{ id?: string; appointment?: { id?: string }; event?: { id?: string } }>("/calendars/events/appointments", {}, { metodo: "POST", cuerpo: {
+    calendarId: cal.id, locationId: LOCATION(), contactId, startTime: horaMadrid(inicio), endTime: horaMadrid(fin),
+    title: instagram ? `${nombre} (@${instagram})` : nombre, appointmentStatus: "confirmed", ignoreFreeSlotValidation: Boolean(n.fueraDeHueco),
+  } });
+  const ev = cita.id || cita.appointment?.id || cita.event?.id;
+  if (!ev) throw new Error("GoHighLevel no ha devuelto la cita.");
+
+  const contactos = await leer<Record<string, Contacto>>("ghl_contactos", {});
+  contactos[contactId] = { ...contactos[contactId], firstName, lastName: resto.join(" "), email, phone: telefono };
+  await guardar("ghl_contactos", contactos);
+  const agenda: Agenda = { id: ev, contacto: contactId, fecha: horaMadrid(inicio), reservada: horaMadrid(Date.now()), estado: "CONFIRMED", origen: "panel",
+    nombre, instagram, telefono, setter: "sí", email, calendario: cal.nombre, ghl: ev };
+  const agendas = await leer<Agenda[]>("agendas", []);
+  agendas.push(agenda);
+  agendas.sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)));
+  await guardar("agendas", agendas);
+  return agenda;
 }
