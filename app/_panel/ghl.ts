@@ -138,12 +138,14 @@ export async function cambiarCita(id: string, accion: AccionCita, nuevaHora?: st
 }
 
 // ----- Agendar desde el panel -----
-type Calendario = { id: string; name: string; slotDuration?: number; slotDurationUnit?: string; isActive?: boolean };
-export async function calendariosGHL(): Promise<{ id: string; nombre: string; minutos: number }[]> {
+type Calendario = { id: string; name: string; slotDuration?: number; slotDurationUnit?: string; isActive?: boolean; teamMembers?: { userId?: string; isPrimary?: boolean; priority?: number }[] };
+export async function calendariosGHL(): Promise<{ id: string; nombre: string; minutos: number; usuario?: string }[]> {
   const { calendars = [] } = await ghl<{ calendars?: Calendario[] }>("/calendars/", { locationId: LOCATION() });
   return calendars.filter((c) => c.isActive !== false).map((c) => ({
     id: c.id, nombre: c.name,
     minutos: Math.round((Number(c.slotDuration) || 30) * (String(c.slotDurationUnit || "mins").startsWith("hour") ? 60 : 1)),
+    // Quien atiende la llamada: el principal del calendario, o el primero del equipo.
+    usuario: ((c.teamMembers || []).find((m) => m.isPrimary) || [...(c.teamMembers || [])].sort((a, b) => (b.priority || 0) - (a.priority || 0))[0])?.userId,
   }));
 }
 
@@ -184,7 +186,7 @@ export async function agendarGHL(n: NuevaCita): Promise<Agenda> {
 
   const fin = inicio + cal.minutos * 60000;
   const cita = await ghl<{ id?: string; appointment?: { id?: string }; event?: { id?: string } }>("/calendars/events/appointments", {}, { metodo: "POST", cuerpo: {
-    calendarId: cal.id, locationId: LOCATION(), contactId, startTime: horaMadrid(inicio), endTime: horaMadrid(fin),
+    calendarId: cal.id, locationId: LOCATION(), contactId, ...(cal.usuario ? { assignedUserId: cal.usuario } : {}), startTime: horaMadrid(inicio), endTime: horaMadrid(fin),
     title: instagram ? `${nombre} (@${instagram})` : nombre, appointmentStatus: "confirmed", ignoreFreeSlotValidation: Boolean(n.fueraDeHueco),
   } });
   const ev = cita.id || cita.appointment?.id || cita.event?.id;
