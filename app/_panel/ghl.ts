@@ -214,6 +214,6 @@ export async function permisosGHL(): Promise<Record<string, string>> {
   };
   return {
     editarCitas: await probar("/calendars/events/appointments/permiso-prueba-inexistente", "PUT", { appointmentStatus: "confirmed" }),
-    editarContactos: await probar("/contacts/upsert", "POST", {}),
+    editarContactos: await probar("/contacts/upsert", "POST", { locationId: LOCATION(), email: "no-es-un-correo" }),
   };
 }
