@@ -628,3 +628,13 @@
 .pn-of-crits { display: grid; gap: 6px; }
 .pn-of-crits div { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; border-top: 1px solid var(--pn-line); padding-top: 6px; }
 .pn-of-tarjeta .pn-nota { width: 100%; }
+.pn-activas { list-style: none; margin: 0; padding: 0; columns: 3 220px; column-gap: 18px; font-size: 13.5px; }
+.pn-activas li { padding: 4px 0; border-bottom: 1px solid var(--pn-line); break-inside: avoid; }
+.pn-activas-edit { display: grid; gap: 8px; }
+.pn-activas-edit label { font-size: 12.5px; color: var(--pn-muted); }
+.pn-activas-edit textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--pn-line); border-radius: 10px; width: 100%; resize: vertical; }
+.pn-activas-edit div { display: flex; gap: 14px; align-items: center; }
+.pn-of-tabla .pn-of-fija { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 var(--pn-line); }
+.pn-of-tabla thead .pn-of-fija { background: inherit; z-index: 2; }
+.pn-of-nombre-txt { display: block; min-width: 150px; max-width: 200px; font-weight: 600; font-size: 13px; line-height: 1.25; }
+.pn-of-tabla th, .pn-of-tabla td { padding-left: 8px; padding-right: 8px; }

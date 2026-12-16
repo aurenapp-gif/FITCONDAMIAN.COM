@@ -25,6 +25,7 @@ export const AREA_KEYS = AREAS.map((a) => a.k);
 // Qué API puede usar cada área (las que no salen aquí son solo de la dueña).
 export const API_AREAS: Record<string, string[]> = {
   ofertas: ["ofertas"],
+  clientas: ["ofertas"],
   cita: ["agenda", "ventas"],
   resultados: ["agenda", "ventas"],
   "ventas-manuales": ["ventas"],

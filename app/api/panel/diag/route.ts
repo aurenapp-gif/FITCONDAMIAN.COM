@@ -6,6 +6,7 @@ import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "
 import { leer } from "../../../_panel/store";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
 import { atribucionVentas, estudioAperturasMeta, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
+import { guardarClientas, leerClientas } from "../../../_panel/clientas";
 import { agendarGHL, calendariosGHL, ghlListo, huecosGHL, permisosGHL, syncGHL } from "../../../_panel/ghl";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
@@ -79,6 +80,11 @@ export async function GET(req: Request) {
     ag.filter((a) => a.estado !== "CANCELLED" && String(a.reservada).slice(0, 10) >= desde).forEach((a) => { const x = d(String(a.reservada).slice(0, 10)); x.agendadas = (Number(x.agendadas) || 0) + 1; });
     ve.filter((v) => ["APPROVED", "COMPLETE", "PAID"].includes(v.estado) && String(v.fecha).slice(0, 10) >= desde).forEach((v) => { const x = d(String(v.fecha).slice(0, 10)); x.ventas = (Number(x.ventas) || 0) + 1; x.importe = Math.round(((Number(x.importe) || 0) + v.importe) * 100) / 100; });
     return NextResponse.json(Object.values(dias).sort((a, b) => String(a.dia).localeCompare(String(b.dia))));
+  }
+  if (q._clientas) {
+    // Lista de clientas activas. Con confirmar=1 y nombres (una por línea), la reemplaza.
+    if (q.confirmar === "1" && q.nombres) return NextResponse.json({ total: (await guardarClientas(q.nombres, "Admin")).activas.length });
+    return NextResponse.json({ total: (await leerClientas()).activas.length });
   }
   if (q._agendar && q.confirmar === "1") {
     // Agenda una llamada en GoHighLevel (lo mismo que el botón del panel). Solo con confirmar=1.

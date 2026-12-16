@@ -28,7 +28,7 @@ type Estudio = { id: string; fecha: string; titular: string; cuello?: { paso?: s
 type DatosInstagram = { seguidores_dia?: Record<string, number>; altas_dia?: Record<string, number>; bajas_dia?: Record<string, number>; medios?: Record<string, Record<string, number>>; leido?: string };
 
 // Tracker de upsell: una fila por clienta y semana, 6 criterios Sí/No.
-type Oferta = { id: string; clienta: string; fecha: string; c: string[]; notas?: string; autor?: string; actualizado?: string };
+type Oferta = { id: string; clienta: string; fecha: string; c: string[]; notas?: string; autor?: string; actualizado?: string; virtual?: boolean };
 const CRITERIOS_OFERTA: [string, string][] = [
   ["Resultado tangible reciente", "Ha bajado peso/medidas o ganado fuerza en las últimas 2-4 semanas (tendencia, no solo el dato absoluto)."],
   ["Hito alcanzado", "Ha cumplido un objetivo parcial: peso meta, un PR, una prenda que ya le entra, fin de una fase del programa."],
@@ -69,6 +69,7 @@ export type Datos = {
   creativos: { anuncios?: Record<string, { titulo?: string; texto?: string }> };
   historias: Record<string, HistoriaIG>;
   ofertas: Record<string, Oferta>;
+  clientas: { activas: string[]; actualizado?: string; autor?: string };
 };
 type HistoriaIG = { id: string; fecha: string; tipo: string; enlace?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number>; img?: boolean; leida: string; lecturas: number };
 // Temas de contenido (los mismos que usa el servidor para clasificar lo que dice cada persona).
@@ -985,7 +986,17 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
   const [ofSemana, setOfSemana] = useState(() => lunesDe(hoy));
   const [errOferta, setErrOferta] = useState("");
   const nuevoId = () => `of-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  const filasSemana = useMemo(() => Object.values(ofertas).filter((o) => o.fecha >= ofSemana && o.fecha <= sumarDias(ofSemana, 6)).sort((a, b) => (a.id < b.id ? -1 : 1)), [ofertas, ofSemana]);
+  const [activas, setActivas] = useState<string[]>(datos.clientas?.activas || []);
+  const reales = useMemo(() => Object.values(ofertas).filter((o) => o.fecha >= ofSemana && o.fecha <= sumarDias(ofSemana, 6)), [ofertas, ofSemana]);
+  // Las clientas activas salen siempre; su fila se guarda en cuanto se marca algo.
+  const filasSemana = useMemo(() => {
+    const pos = new Map(activas.map((n, i) => [n.toLowerCase(), i]));
+    const ya = new Set(reales.map((o) => o.clienta.trim().toLowerCase()));
+    const fecha = ofSemana <= hoy && hoy <= sumarDias(ofSemana, 6) ? hoy : ofSemana;
+    const virtuales: Oferta[] = activas.filter((n) => !ya.has(n.toLowerCase())).map((n) => ({ id: `v-${ofSemana}-${pos.get(n.toLowerCase())}`, clienta: n, fecha, c: ["", "", "", "", "", ""], virtual: true }));
+    const orden = (o: Oferta) => pos.get(o.clienta.trim().toLowerCase()) ?? 1e6;
+    return [...reales, ...virtuales].sort((a, b) => orden(a) - orden(b) || (a.id < b.id ? -1 : 1));
+  }, [reales, activas, ofSemana, hoy]);
   const filasSemanaAnterior = useMemo(() => Object.values(ofertas).filter((o) => o.fecha >= sumarDias(ofSemana, -7) && o.fecha < ofSemana), [ofertas, ofSemana]);
   async function guardarOfertas(filas: Oferta[], previas: Record<string, Oferta | undefined>) {
     setErrOferta("");
@@ -1000,7 +1011,24 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       setErrOferta(`No se ha guardado: ${err instanceof Error ? err.message : "error"}. Vuelve a intentarlo.`);
     }
   }
-  const cambiarOferta = (id: string, cambios: Partial<Oferta>) => { const prev = ofertas[id]; if (prev) guardarOfertas([{ ...prev, ...cambios }], { [id]: prev }); };
+  const cambiarOferta = (id: string, cambios: Partial<Oferta>) => {
+    const prev = ofertas[id];
+    if (prev) { guardarOfertas([{ ...prev, ...cambios }], { [id]: prev }); return; }
+    const v = filasSemana.find((f) => f.id === id && f.virtual);
+    if (v) { const { virtual: _v, ...base } = v; guardarOfertas([{ ...base, id: nuevoId(), ...cambios }], {}); }
+  };
+  const [editandoActivas, setEditandoActivas] = useState(false);
+  const [txtActivas, setTxtActivas] = useState("");
+  const [msgActivas, setMsgActivas] = useState("");
+  async function guardarActivas() {
+    setMsgActivas("Guardando…");
+    try {
+      const r = await fetch("/api/panel/clientas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombres: txtActivas }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Error");
+      setActivas(j.clientas.activas); setEditandoActivas(false); setMsgActivas(`Guardadas ${j.clientas.activas.length} clientas activas.`);
+    } catch (err) { setMsgActivas(`No se ha guardado: ${err instanceof Error ? err.message : "error"}`); }
+  }
   const anadirClienta = () => { const f: Oferta = { id: nuevoId(), clienta: "", fecha: ofSemana <= hoy && hoy <= sumarDias(ofSemana, 6) ? hoy : ofSemana, c: ["", "", "", "", "", ""] }; guardarOfertas([f], {}); };
   const copiarSemanaAnterior = () => {
     const ya = new Set(filasSemana.map((f) => f.clienta.trim().toLowerCase()));
@@ -1016,7 +1044,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Error");
     } catch (err) { setOfertas((x) => ({ ...x, [o.id]: o })); setErrOferta(`No se ha borrado: ${err instanceof Error ? err.message : "error"}`); }
   }
-  const nombresClientas = useMemo(() => Array.from(new Set(Object.values(ofertas).map((o) => o.clienta.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "es")), [ofertas]);
+  const nombresClientas = useMemo(() => Array.from(new Set([...activas, ...Object.values(ofertas).map((o) => o.clienta.trim())].filter(Boolean))).sort((a, b) => a.localeCompare(b, "es")), [ofertas, activas]);
 
   // ----- Equipo y accesos (solo la cuenta principal) -----
   const [equipo, setEquipo] = useState<MiembroEquipo[] | null>(null);
@@ -2599,8 +2627,8 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
         )}
 
         {pestana === "ofertas" && (() => {
-          const cuenta = { lanzar: 0, esperar: 0, no: 0 };
-          filasSemana.forEach((o) => { const p = puntosOferta(o); if (p >= 4) cuenta.lanzar++; else if (p >= 2) cuenta.esperar++; else cuenta.no++; });
+          const cuenta = { lanzar: 0, esperar: 0, no: 0, sin: 0 };
+          filasSemana.forEach((o) => { const p = puntosOferta(o); if (!o.c.some(Boolean)) cuenta.sin++; else if (p >= 4) cuenta.lanzar++; else if (p >= 2) cuenta.esperar++; else cuenta.no++; });
           const porCopiar = filasSemanaAnterior.filter((f) => f.clienta.trim() && !filasSemana.some((x) => x.clienta.trim().toLowerCase() === f.clienta.trim().toLowerCase())).length;
           const esEsta = ofSemana === lunesDe(hoy);
           return (
@@ -2612,7 +2640,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 {!esEsta && <button type="button" className="pn-link" onClick={() => setOfSemana(lunesDe(hoy))}>Volver a esta semana</button>}
               </div>
               <div className="pn-kpis">
-                <Kpi destacado etiqueta="Clientas evaluadas" valor={int(filasSemana.length)} pie="esta semana del tracker" />
+                <Kpi destacado etiqueta="Clientas evaluadas" valor={`${int(filasSemana.length - cuenta.sin)} / ${int(filasSemana.length)}`} pie={cuenta.sin ? `faltan ${cuenta.sin} por puntuar esta semana` : "todas puntuadas esta semana"} tono={cuenta.sin ? "warn" : "ok"} />
                 <Kpi etiqueta="🔥 Lanzar oferta" valor={int(cuenta.lanzar)} pie="4 a 6 puntos" tono={cuenta.lanzar ? "ok" : "neutro"} />
                 <Kpi etiqueta="Esperar / reforzar" valor={int(cuenta.esperar)} pie="2 a 3 puntos: celebra un logro pequeño" tono={cuenta.esperar ? "warn" : "neutro"} />
                 <Kpi etiqueta="No lanzar todavía" valor={int(cuenta.no)} pie="0 a 1 puntos" />
@@ -2627,13 +2655,13 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 {/* Móvil: una tarjeta por clienta */}
                 <div className="pn-of-tarjetas">
                   {filasSemana.length ? filasSemana.map((o) => {
-                    const p = puntosOferta(o); const [txt, tono] = estadoOferta(p);
+                    const p = puntosOferta(o); const [txt, tono]: [string, Tono] = o.c.some(Boolean) ? estadoOferta(p) : ["Sin puntuar", "neutro"];
                     return (
                       <article key={o.id} className={`pn-of-tarjeta tono-${tono}`}>
                         <div className="pn-of-tarjeta-top">
-                          <input className="pn-of-nombre" type="text" list="pn-clientas" placeholder="Nombre de la clienta" aria-label="Clienta" key={`m-${o.id}-${o.clienta}`} defaultValue={o.clienta}
+                          <input className="pn-of-nombre" type="text" list="pn-clientas" placeholder="Nombre de la clienta" aria-label="Clienta" key={`m-${o.id}-${o.clienta}`} defaultValue={o.clienta} readOnly={o.virtual}
                             onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== o.clienta) cambiarOferta(o.id, { clienta: v }); }} />
-                          <button type="button" className="pn-link pn-of-borrar" aria-label={`Borrar ${o.clienta}`} onClick={() => borrarOferta(o)}>✕</button>
+                          {!o.virtual && <button type="button" className="pn-link pn-of-borrar" aria-label={`Borrar ${o.clienta}`} onClick={() => borrarOferta(o)}>✕</button>}
                         </div>
                         <div className="pn-of-estado"><b>{p} puntos</b><span className={`pn-pill tono-${tono}`}>{txt}</span>
                           <input className="pn-of-fecha" type="date" aria-label={`Fecha de ${o.clienta}`} value={o.fecha} onChange={(ev) => ev.target.value && cambiarOferta(o.id, { fecha: ev.target.value })} /></div>
@@ -2652,27 +2680,28 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 <div className="pn-tablewrap pn-of-tablawrap">
                   <table className="pn-table pn-of-tabla">
                     <thead><tr>
-                      <th>Clienta</th><th>Fecha</th>
+                      <th className="pn-of-fija">Clienta</th><th>Puntos</th><th>Estado</th>
                       {CRITERIOS_OFERTA.map(([t, d]) => <th key={t} title={d} className="pn-of-crit">{t}</th>)}
-                      <th>Puntos</th><th>Estado</th><th>Notas</th><th><span className="pn-vh">Borrar</span></th>
+                      <th>Notas</th><th>Fecha</th><th><span className="pn-vh">Borrar</span></th>
                     </tr></thead>
                     <tbody>
                       {filasSemana.length ? filasSemana.map((o) => {
-                        const p = puntosOferta(o); const [txt, tono] = estadoOferta(p);
+                        const p = puntosOferta(o); const [txt, tono]: [string, Tono] = o.c.some(Boolean) ? estadoOferta(p) : ["Sin puntuar", "neutro"];
                         return (
                           <tr key={o.id}>
-                            <td><input className="pn-of-nombre" type="text" list="pn-clientas" placeholder="Nombre" aria-label="Clienta" key={`${o.id}-${o.clienta}`} defaultValue={o.clienta}
-                              onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== o.clienta) cambiarOferta(o.id, { clienta: v }); }} /></td>
-                            <td><input className="pn-of-fecha" type="date" aria-label={`Fecha de ${o.clienta}`} value={o.fecha} onChange={(ev) => ev.target.value && cambiarOferta(o.id, { fecha: ev.target.value })} /></td>
+                            <td className="pn-of-fija">{o.virtual || activas.some((n) => n.toLowerCase() === o.clienta.trim().toLowerCase()) ? <b className="pn-of-nombre-txt">{o.clienta}</b> : (
+                              <input className="pn-of-nombre" type="text" list="pn-clientas" placeholder="Nombre" aria-label="Clienta" key={`${o.id}-${o.clienta}`} defaultValue={o.clienta}
+                                onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== o.clienta) cambiarOferta(o.id, { clienta: v }); }} />)}</td>
+                            <td className="pn-of-puntos">{p}</td>
+                            <td><span className={`pn-pill tono-${tono}`}>{txt}</span></td>
                             {CRITERIOS_OFERTA.map(([t], i) => (
                               <td key={t}><SiNo valor={o.c[i] || ""} etiqueta={`${t} · ${o.clienta}`} onCambio={(v) => cambiarOferta(o.id, { c: o.c.map((x, j) => (j === i ? v : x)) })} /></td>
                             ))}
-                            <td className="pn-of-puntos">{p}</td>
-                            <td><span className={`pn-pill tono-${tono}`}>{txt}</span></td>
                             <td><input className="pn-nota" type="text" placeholder="Notas" aria-label={`Notas de ${o.clienta}`} key={`${o.id}-${o.notas || ""}`} defaultValue={o.notas || ""}
                               onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== (o.notas || "")) cambiarOferta(o.id, { notas: v }); }} />
                               {o.autor && <small className="pn-of-autor">{o.autor}</small>}</td>
-                            <td><button type="button" className="pn-link pn-of-borrar" aria-label={`Borrar ${o.clienta}`} onClick={() => borrarOferta(o)}>✕</button></td>
+                            <td><input className="pn-of-fecha" type="date" aria-label={`Fecha de ${o.clienta}`} value={o.fecha} onChange={(ev) => ev.target.value && cambiarOferta(o.id, { fecha: ev.target.value })} /></td>
+                            <td>{!o.virtual && <button type="button" className="pn-link pn-of-borrar" aria-label={`Borrar ${o.clienta}`} onClick={() => borrarOferta(o)}>✕</button>}</td>
                           </tr>
                         );
                       }) : <tr><td colSpan={12} className="pn-vacio">Aún no hay clientas en esta semana. Pulsa «+ Añadir clienta»{porCopiar ? " o copia las de la semana anterior" : ""}.</td></tr>}
@@ -2680,9 +2709,20 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                   </table>
                 </div>
               </Seccion>
+              <Seccion titulo={`Clientas activas (${activas.length})`} sub="Salen solas cada semana en el tracker. Cuando una clienta entre o se vaya, actualiza la lista."
+                accion={!editandoActivas ? <button type="button" className="pn-btn pn-btn-sec" onClick={() => { setTxtActivas(activas.join("\n")); setEditandoActivas(true); setMsgActivas(""); }}>Editar lista</button> : undefined}>
+                {editandoActivas ? (
+                  <div className="pn-activas-edit">
+                    <label htmlFor="pn-activas">Una clienta por línea (puedes pegar la lista entera)</label>
+                    <textarea id="pn-activas" rows={14} value={txtActivas} onChange={(ev) => setTxtActivas(ev.target.value)} />
+                    <div><button type="button" className="pn-btn" onClick={guardarActivas}>Guardar lista</button><button type="button" className="pn-link" onClick={() => setEditandoActivas(false)}>Cancelar</button></div>
+                  </div>
+                ) : activas.length ? <ul className="pn-activas">{activas.map((n) => <li key={n}>{n}</li>)}</ul> : <p className="pn-sub">Aún no hay clientas activas. Pulsa «Editar lista» y pega sus nombres.</p>}
+                {msgActivas && <p className="pn-sub" role="status">{msgActivas}</p>}
+              </Seccion>
               <Seccion titulo="Cómo usarlo" sub="Lanza el upsell solo a las clientas marcadas como «Lanzar oferta» esa semana.">
                 <ol className="pn-of-pasos">
-                  <li>Añade una fila por clienta cada semana que la evalúes (o copia las de la semana anterior).</li>
+                  <li>Cada semana salen solas las clientas activas; si hace falta otra, pulsa «+ Añadir clienta».</li>
                   <li>Marca Sí o No en cada uno de los 6 criterios.</li>
                   <li>Los puntos suman los Sí (0 a 6) y el estado te dice si está lista: 4 o más = lanzar oferta.</li>
                 </ol>
