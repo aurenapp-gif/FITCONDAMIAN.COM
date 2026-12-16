@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { almacenListo, guardar, leer } from "../../../_panel/store";
+import { soloVigente } from "../../../_panel/equipo";
 
 // Guarda lo que se marca a mano en el panel: si vino a la llamada, si compró y el importe.
 // Protegida por la sesión del panel (middleware).
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 type Resultado = { asistio: "" | "si" | "no"; vendido: "" | "si" | "no"; importe: number | null; motivo?: string; nota?: string; actualizado: string };
 
 export async function POST(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   if (!almacenListo()) return NextResponse.json({ error: "Falta conectar el almacenamiento." }, { status: 503 });
   let b: Partial<Resultado> & { id?: string };
   try {

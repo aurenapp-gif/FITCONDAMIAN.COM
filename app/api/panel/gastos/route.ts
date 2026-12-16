@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { guardar, leer, marcarSync } from "../../../_panel/store";
+import { soloVigente } from "../../../_panel/equipo";
 
 // Gastos del negocio que se editan desde el panel (solo con sesión).
 // POST { id?, concepto, categoria, importe, tipo: "mensual"|"puntual", fecha?, desde?, hasta?, captacion } crea o actualiza.
@@ -10,10 +11,12 @@ export type Gasto = { id: string; concepto: string; categoria: string; importe: 
 const dia = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
 
 export async function GET() {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   return NextResponse.json({ gastos: await leer<Gasto[]>("gastos", []) });
 }
 
 export async function POST(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   let c: Record<string, unknown>;
   try { c = await req.json(); } catch { return NextResponse.json({ error: "JSON no válido" }, { status: 400 }); }
   const importe = Number(String(c.importe ?? "").replace(",", "."));
@@ -36,6 +39,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   const id = new URL(req.url).searchParams.get("id") || "";
   const lista = await leer<Gasto[]>("gastos", []);
   await guardar("gastos", lista.filter((x) => x.id !== id)); await marcarSync("gastos");

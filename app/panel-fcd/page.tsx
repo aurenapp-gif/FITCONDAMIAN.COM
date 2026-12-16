@@ -3,7 +3,17 @@ import { ejecutar } from "../_panel/sincronizar";
 import { almacenListo, leer } from "../_panel/store";
 import { hotmartListo, stripeListo } from "../_panel/ventas";
 import { metaListo } from "../_panel/meta";
+import { redirect } from "next/navigation";
+import { AREAS } from "../_panel/areas";
+import { sesionActual } from "../_panel/equipo";
 import PanelClient, { type Datos } from "./PanelClient";
+
+// Datos que necesita cada área "para rellenar" (las de datos del negocio cargan todo).
+const DATOS_AREA: Record<string, string[]> = {
+  ofertas: ["ofertas"],
+  agenda: ["agendas", "resultados"],
+  ventas: ["agendas", "resultados", "ventas", "ventasManuales", "valoresVenta", "comisiones", "ventasExcluidas"],
+};
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -12,6 +22,14 @@ export const maxDuration = 60;
 const VIEJO_MIN = 30; // al abrir, si los datos tienen más de 30 minutos, se refrescan solos
 
 export default async function Panel() {
+  const sesion = await sesionActual();
+  if (!sesion) redirect("/api/panel/logout");
+  const esEquipo = sesion.rol === "equipo";
+  const areas = esEquipo ? sesion.areas : AREAS.map((a) => a.k);
+  const todo = !esEquipo || areas.some((k) => AREAS.find((a) => a.k === k)?.datos);
+  const necesarios = new Set(["meta", "perfil", ...areas.flatMap((k) => DATOS_AREA[k] || [])]);
+  // Lee un dato solo si esta persona lo necesita; si no, va vacío.
+  const L = <T,>(clave: string, tipo: Parameters<typeof leer>[0], vacio: T): Promise<T> => (todo || necesarios.has(clave) ? leer<T>(tipo, vacio) : Promise.resolve(vacio));
   const listo = almacenListo();
   const conNinjo = ninjoListo();
   if (listo) {
@@ -21,32 +39,33 @@ export default async function Panel() {
       await Promise.race([ejecutar("apertura", false).catch(() => null), new Promise((r) => setTimeout(r, 12000))]);
     }
   }
-  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias] = await Promise.all([
-    leer<Datos["embudo"]>("embudo", {}),
-    leer<Datos["contenido"]>("contenido", {}),
-    leer<Datos["seguidores"]>("seguidores", {}),
-    leer<Datos["agendas"]>("agendas", []),
-    leer<Datos["perfil"]>("perfil", null),
-    leer<Datos["publicaciones"]>("publicaciones", []),
-    leer<Datos["origenes"]>("origenes", {}),
-    leer<Datos["resultados"]>("resultados", {}),
-    leer<Datos["meta"]>("meta", {}),
-    leer<{ ok?: boolean; error?: string; fin?: string; via?: string }[]>("registro", []),
-    leer<Datos["control"]>("control", null),
-    leer<Datos["ventas"]>("ventas", []),
-    leer<Datos["ventasManuales"]>("ventas_manuales", []),
-    leer<Datos["anuncios"]>("anuncios", null),
-    leer<Datos["instagram"]>("instagram", null),
-    leer<Datos["estudios"]>("estudios", []),
-    leer<Datos["competidores"]>("competidores", []),
-    leer<Datos["valoresVenta"]>("valores_venta", {}),
-    leer<Datos["gastos"]>("gastos", []),
-    leer<Datos["ventasExcluidas"]>("ventas_excluidas", {}),
-    leer<Datos["comisiones"]>("comisiones", {}),
-    leer<Datos["tareasHechas"]>("tareas_hechas", {}),
-    leer<Datos["recorridos"]>("recorridos", {}),
-    leer<Datos["creativos"]>("creativos", {}),
-    leer<Datos["historias"]>("historias", {}),
+  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas] = await Promise.all([
+    L<Datos["embudo"]>("embudo", "embudo", {}),
+    L<Datos["contenido"]>("contenido", "contenido", {}),
+    L<Datos["seguidores"]>("seguidores", "seguidores", {}),
+    L<Datos["agendas"]>("agendas", "agendas", []),
+    L<Datos["perfil"]>("perfil", "perfil", null),
+    L<Datos["publicaciones"]>("publicaciones", "publicaciones", []),
+    L<Datos["origenes"]>("origenes", "origenes", {}),
+    L<Datos["resultados"]>("resultados", "resultados", {}),
+    L<Datos["meta"]>("meta", "meta", {}),
+    L<{ ok?: boolean; error?: string; fin?: string; via?: string }[]>("registro", "registro", []),
+    L<Datos["control"]>("control", "control", null),
+    L<Datos["ventas"]>("ventas", "ventas", []),
+    L<Datos["ventasManuales"]>("ventasManuales", "ventas_manuales", []),
+    L<Datos["anuncios"]>("anuncios", "anuncios", null),
+    L<Datos["instagram"]>("instagram", "instagram", null),
+    L<Datos["estudios"]>("estudios", "estudios", []),
+    L<Datos["competidores"]>("competidores", "competidores", []),
+    L<Datos["valoresVenta"]>("valoresVenta", "valores_venta", {}),
+    L<Datos["gastos"]>("gastos", "gastos", []),
+    L<Datos["ventasExcluidas"]>("ventasExcluidas", "ventas_excluidas", {}),
+    L<Datos["comisiones"]>("comisiones", "comisiones", {}),
+    L<Datos["tareasHechas"]>("tareasHechas", "tareas_hechas", {}),
+    L<Datos["recorridos"]>("recorridos", "recorridos", {}),
+    L<Datos["creativos"]>("creativos", "creativos", {}),
+    L<Datos["historias"]>("historias", "historias", {}),
+    L<Datos["ofertas"]>("ofertas", "ofertas", {}),
   ]);
   // Los anuncios de hace más de 120 días se agrupan por día y campaña para no cargar el navegador con miles de filas.
   if (anuncios?.filas?.length) {
@@ -65,8 +84,9 @@ export default async function Panel() {
   return (
     <PanelClient
       almacen={listo}
-      conexiones={{ ninjo: conNinjo, ultimoError: ultimo && !ultimo.ok ? ultimo.error || "error" : null, meta: metaListo(), stripe: stripeListo(), hotmart: hotmartListo() }}
-      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias }}
+      conexiones={{ ninjo: conNinjo, ultimoError: !esEquipo && ultimo && !ultimo.ok ? ultimo.error || "error" : null, meta: metaListo(), stripe: stripeListo(), hotmart: hotmartListo() }}
+      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas }}
+      usuario={esEquipo ? { rol: "equipo", nombre: sesion.nombre || sesion.email, email: sesion.email, areas } : { rol: "duena", nombre: "Admin", email: "", areas }}
     />
   );
 }

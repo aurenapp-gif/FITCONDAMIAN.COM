@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { agendarGHL, calendariosGHL, cambiarCita, ghlListo, huecosGHL, type AccionCita, type NuevaCita } from "../../../_panel/ghl";
+import { soloVigente } from "../../../_panel/equipo";
 
 // Llamadas en GoHighLevel desde el panel: agendar, cancelar, reprogramar o marcar si vino.
 // Protegida por la sesión del panel (middleware).
@@ -14,6 +15,7 @@ function fallo(e: unknown) {
 
 // Calendarios y, si se pide un día, sus huecos libres.
 export async function GET(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   if (!ghlListo()) return NextResponse.json({ error: "GoHighLevel no está conectado (falta GHL_TOKEN)." }, { status: 503 });
   const q = new URL(req.url).searchParams;
   try {
@@ -25,6 +27,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   if (!ghlListo()) return NextResponse.json({ error: "GoHighLevel no está conectado (falta GHL_TOKEN)." }, { status: 503 });
   let b: { id?: string; accion?: string; fecha?: string } & Partial<NuevaCita>;
   try { b = await req.json(); } catch { return NextResponse.json({ error: "JSON no válido" }, { status: 400 }); }

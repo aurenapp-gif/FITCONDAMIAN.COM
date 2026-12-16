@@ -1,5 +1,6 @@
 "use client";
 
+import { AREAS } from "../_panel/areas";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
 // ---------- Tipos de los datos guardados ----------
@@ -25,6 +26,21 @@ type FilaAnuncio = { fecha: string; campana: string; conjunto: string; anuncio: 
 type ItemEstudio = { titulo: string; etiqueta?: string; texto?: string; bloque?: string; medir?: string };
 type Estudio = { id: string; fecha: string; titular: string; cuello?: { paso?: string; tasa?: number | null; objetivo?: number | null; detalle?: string }; secciones: { id?: string; titulo: string; intro?: string; items: ItemEstudio[] }[]; fuentes?: string[] };
 type DatosInstagram = { seguidores_dia?: Record<string, number>; altas_dia?: Record<string, number>; bajas_dia?: Record<string, number>; medios?: Record<string, Record<string, number>>; leido?: string };
+
+// Tracker de upsell: una fila por clienta y semana, 6 criterios Sí/No.
+type Oferta = { id: string; clienta: string; fecha: string; c: string[]; notas?: string; autor?: string; actualizado?: string };
+const CRITERIOS_OFERTA: [string, string][] = [
+  ["Resultado tangible reciente", "Ha bajado peso/medidas o ganado fuerza en las últimas 2-4 semanas (tendencia, no solo el dato absoluto)."],
+  ["Hito alcanzado", "Ha cumplido un objetivo parcial: peso meta, un PR, una prenda que ya le entra, fin de una fase del programa."],
+  ["Señal emocional espontánea", "Te ha escrito sin que lo pidas algo como «estoy súper contenta», un audio o mensaje eufórico, en los últimos 7 días."],
+  ["Adherencia alta", "Ha cumplido entrenamientos, check-ins y fotos casi al 100% en las últimas 1-2 semanas."],
+  ["Curiosidad sobre «qué sigue»", "Ha preguntado algo tipo «¿y ahora qué hago?» o «¿hay algo más avanzado?»."],
+  ["Sin fricción reciente", "No está en medio de una lesión, un bajón, una meseta sin resolver o una queja sin contestar."],
+];
+const puntosOferta = (o: Oferta) => o.c.filter((v) => v === "si").length;
+const estadoOferta = (p: number): [string, Tono] => (p >= 4 ? ["🔥 Lanzar oferta", "ok"] : p >= 2 ? ["Esperar / reforzar", "warn"] : ["No lanzar", "neutro"]);
+export type Usuario = { rol: "duena" | "equipo"; nombre: string; email: string; areas: string[] };
+type MiembroEquipo = { email: string; nombre: string; areas: string[]; activo: boolean; creado: string; ultimoAcceso?: string };
 
 export type Datos = {
   embudo: Record<string, DiaEmbudo>;
@@ -52,6 +68,7 @@ export type Datos = {
     dolor?: string; objetivo?: string; resumen?: string; interes?: string; dice?: string; tema?: string; temaFuente?: string }>;
   creativos: { anuncios?: Record<string, { titulo?: string; texto?: string }> };
   historias: Record<string, HistoriaIG>;
+  ofertas: Record<string, Oferta>;
 };
 type HistoriaIG = { id: string; fecha: string; tipo: string; enlace?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number>; img?: boolean; leida: string; lecturas: number };
 // Temas de contenido (los mismos que usa el servidor para clasificar lo que dice cada persona).
@@ -138,6 +155,7 @@ const PESTANAS = [
   ["tareas", "Tareas"],
   ["recorrido", "Recorrido"],
   ["agenda", "Agenda"],
+  ["ofertas", "Ofertas clientas"],
   ["estudio", "Estudio y propuestas"],
   ["embudo", "Embudo"],
   ["captacion", "Captación"],
@@ -147,12 +165,13 @@ const PESTANAS = [
   ["contenido", "Contenido"],
   ["historias", "Historias"],
   ["fuentes", "Orígenes y conexiones"],
+  ["equipo", "Equipo y accesos"],
 ] as const;
 type Pestana = (typeof PESTANAS)[number][0];
 
 // Iconos de la barra lateral (trazo simple, 24x24).
 const ICONOS: Record<string, string> = {
-  resumen: "M3 12l9-8 9 8M5 10v10h14V10", kpis: "M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", recorrido: "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 17h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
+  resumen: "M3 12l9-8 9 8M5 10v10h14V10", ofertas: "M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z", equipo: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M2 20v-1a6 6 0 0 1 12 0v1M17 11a3 3 0 1 0 0-6M16 14a6 6 0 0 1 6 5v1", kpis: "M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", recorrido: "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 17h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
   estudio: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z", embudo: "M3 4h18l-7 9v6l-4 2v-8z", captacion: "M4 20v-1a5 5 0 0 1 10 0v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 11l2 2 4-4",
   anuncios: "M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 9a4 4 0 0 1 0 6", gastos: "M3 7h18v12H3zM3 11h18M7 15h3", ventas: "M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2",
   contenido: "M4 5h16v14H4zM10 9l5 3-5 3z", historias: "M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M15 3.5a9 9 0 0 1 5.5 5.5", fuentes: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -310,14 +329,17 @@ function FilaBarra({ etiqueta, valor, max, derecha, tono = "neutro", sub }: { et
 }
 
 // ---------- Panel ----------
-export default function PanelClient({ datos: datosIniciales, almacen, conexiones }: { datos: Datos; almacen: boolean; conexiones: Conexiones }) {
+export default function PanelClient({ datos: datosIniciales, almacen, conexiones, usuario }: { datos: Datos; almacen: boolean; conexiones: Conexiones; usuario: Usuario }) {
+  const esAdmin = usuario.rol === "duena";
+  // Secciones que ve esta persona (el equipo, solo las de sus áreas; «Equipo y accesos», solo la cuenta principal).
+  const visibles = PESTANAS.filter(([k]) => (k === "equipo" ? esAdmin : esAdmin || usuario.areas.includes(k)));
   // Cambios hechos en GoHighLevel desde el panel (cancelar, reprogramar, asistencia), aplicados sin recargar.
   const [cambiosCita, setCambiosCita] = useState<Record<string, { estado: string; fecha: string }>>({});
   const [citasNuevas, setCitasNuevas] = useState<Agenda[]>([]);
   const datos = useMemo(() => (Object.keys(cambiosCita).length || citasNuevas.length
     ? { ...datosIniciales, agendas: [...citasNuevas.filter((n) => !datosIniciales.agendas.some((a) => a.id === n.id)), ...datosIniciales.agendas].map((a) => (cambiosCita[a.id] ? { ...a, ...cambiosCita[a.id] } : a)) }
     : datosIniciales), [datosIniciales, cambiosCita, citasNuevas]);
-  const [pestana, setPestana] = useState<Pestana>("resumen");
+  const [pestana, setPestana] = useState<Pestana>((visibles[0]?.[0] || "resumen") as Pestana);
   // Periodo: "mes", N días hacia atrás o una semana concreta ("sem:AAAA-MM-DD", su lunes).
   const [periodo, setPeriodo] = useState<number | "mes" | string>("mes");
   const [origen, setOrigen] = useState<"todas" | Origen>("todas");
@@ -327,11 +349,13 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
   const [msgAct, setMsgAct] = useState("");
 
   useEffect(() => {
-    const leer = () => { const h = window.location.hash.slice(1); if (PESTANAS.some(([k]) => k === h)) setPestana(h as Pestana); };
+    const leer = () => { const h = window.location.hash.slice(1); if (visibles.some(([k]) => k === h)) setPestana(h as Pestana); };
     leer();
     window.addEventListener("hashchange", leer);
     return () => window.removeEventListener("hashchange", leer);
   }, []);
+  // Secciones que no dependen del periodo elegido arriba.
+  const sinPeriodo = pestana === "ofertas" || pestana === "equipo";
   const irA = (p: Pestana) => { setPestana(p); history.replaceState(null, "", `#${p}`); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const hoy = hoyMadrid();
@@ -948,12 +972,77 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
   }
 
   const [consul, setConsul] = useState<{ activo: boolean; creado?: string | null; clave?: string }>({ activo: false });
-  useEffect(() => { fetch("/api/panel/consultoria").then((r) => r.json()).then((j) => setConsul({ activo: Boolean(j.activo), creado: j.creado })).catch(() => null); }, []);
+  useEffect(() => { if (!esAdmin) return; fetch("/api/panel/consultoria").then((r) => r.json()).then((j) => setConsul({ activo: Boolean(j.activo), creado: j.creado })).catch(() => null); }, []);
   async function accesoConsul(accion: "generar" | "desactivar") {
     const r = await fetch("/api/panel/consultoria", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok) setConsul({ activo: Boolean(j.activo), creado: new Date().toISOString(), clave: j.clave });
     else setError(j.error || "No se pudo cambiar el acceso de la consultoría.");
+  }
+
+  // ----- Ofertas clientas (tracker de upsell) -----
+  const [ofertas, setOfertas] = useState<Record<string, Oferta>>(datos.ofertas || {});
+  const [ofSemana, setOfSemana] = useState(() => lunesDe(hoy));
+  const [errOferta, setErrOferta] = useState("");
+  const nuevoId = () => `of-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const filasSemana = useMemo(() => Object.values(ofertas).filter((o) => o.fecha >= ofSemana && o.fecha <= sumarDias(ofSemana, 6)).sort((a, b) => (a.id < b.id ? -1 : 1)), [ofertas, ofSemana]);
+  const filasSemanaAnterior = useMemo(() => Object.values(ofertas).filter((o) => o.fecha >= sumarDias(ofSemana, -7) && o.fecha < ofSemana), [ofertas, ofSemana]);
+  async function guardarOfertas(filas: Oferta[], previas: Record<string, Oferta | undefined>) {
+    setErrOferta("");
+    setOfertas((o) => { const n = { ...o }; filas.forEach((f) => { n[f.id] = f; }); return n; });
+    try {
+      const r = await fetch("/api/panel/ofertas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filas }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Error");
+      setOfertas((o) => { const n = { ...o }; (j.filas as Oferta[]).forEach((f) => { n[f.id] = f; }); return n; });
+    } catch (err) {
+      setOfertas((o) => { const n = { ...o }; filas.forEach((f) => { const p = previas[f.id]; if (p) n[f.id] = p; else delete n[f.id]; }); return n; });
+      setErrOferta(`No se ha guardado: ${err instanceof Error ? err.message : "error"}. Vuelve a intentarlo.`);
+    }
+  }
+  const cambiarOferta = (id: string, cambios: Partial<Oferta>) => { const prev = ofertas[id]; if (prev) guardarOfertas([{ ...prev, ...cambios }], { [id]: prev }); };
+  const anadirClienta = () => { const f: Oferta = { id: nuevoId(), clienta: "", fecha: ofSemana <= hoy && hoy <= sumarDias(ofSemana, 6) ? hoy : ofSemana, c: ["", "", "", "", "", ""] }; guardarOfertas([f], {}); };
+  const copiarSemanaAnterior = () => {
+    const ya = new Set(filasSemana.map((f) => f.clienta.trim().toLowerCase()));
+    const nombres = Array.from(new Set(filasSemanaAnterior.map((f) => f.clienta.trim()).filter((n) => n && !ya.has(n.toLowerCase()))));
+    const fecha = ofSemana <= hoy && hoy <= sumarDias(ofSemana, 6) ? hoy : ofSemana;
+    if (nombres.length) guardarOfertas(nombres.map((clienta, i) => ({ id: `${nuevoId()}${i}`, clienta, fecha, c: ["", "", "", "", "", ""] })), {});
+  };
+  async function borrarOferta(o: Oferta) {
+    if (!window.confirm(`¿Borrar la fila de ${o.clienta || "esta clienta"} del ${dia(o.fecha)}?`)) return;
+    setOfertas((x) => { const n = { ...x }; delete n[o.id]; return n; });
+    try {
+      const r = await fetch("/api/panel/ofertas", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: o.id }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Error");
+    } catch (err) { setOfertas((x) => ({ ...x, [o.id]: o })); setErrOferta(`No se ha borrado: ${err instanceof Error ? err.message : "error"}`); }
+  }
+  const nombresClientas = useMemo(() => Array.from(new Set(Object.values(ofertas).map((o) => o.clienta.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "es")), [ofertas]);
+
+  // ----- Equipo y accesos (solo la cuenta principal) -----
+  const [equipo, setEquipo] = useState<MiembroEquipo[] | null>(null);
+  const [errEquipo, setErrEquipo] = useState("");
+  const [claveMostrada, setClaveMostrada] = useState<{ email: string; clave: string } | null>(null);
+  const [nuevoMiembro, setNuevoMiembro] = useState({ nombre: "", email: "", areas: ["ofertas"] as string[] });
+  useEffect(() => {
+    if (pestana !== "equipo" || !esAdmin || equipo) return;
+    fetch("/api/panel/equipo").then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => { if (ok) setEquipo(j.equipo); else setErrEquipo(j.error || "Error"); }).catch(() => setErrEquipo("No hay conexión."));
+  }, [pestana, esAdmin, equipo]);
+  async function guardarMiembro(cuerpo: Record<string, unknown>, aviso?: string) {
+    setErrEquipo("");
+    try {
+      const r = await fetch("/api/panel/equipo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Error");
+      setEquipo((e) => { const lista = (e || []).filter((m) => m.email !== j.miembro.email); return [...lista, j.miembro].sort((a, b) => a.creado.localeCompare(b.creado)); });
+      if (j.clave) setClaveMostrada({ email: j.miembro.email, clave: j.clave });
+      if (aviso) setMsgAct(aviso);
+      return true;
+    } catch (err) { setErrEquipo(`No se ha guardado: ${err instanceof Error ? err.message : "error"}`); return false; }
+  }
+  async function borrarMiembro(m: MiembroEquipo) {
+    if (!window.confirm(`¿Quitar el acceso a ${m.nombre || m.email}? Se cierra su sesión y tendrás que volver a darle de alta si quiere entrar.`)) return;
+    const r = await fetch("/api/panel/equipo", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: m.email }) });
+    if (r.ok) setEquipo((e) => (e || []).filter((x) => x.email !== m.email)); else setErrEquipo("No se ha podido quitar el acceso.");
   }
 
   async function salir() {
@@ -1336,13 +1425,15 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       <aside className="pn-side">
         <div className="pn-marca"><span className="pn-logo">FCD</span><div><b>Fit con Damián</b><small>Panel interno</small></div></div>
         <nav className="pn-nav" aria-label="Secciones">
-          {PESTANAS.map(([k, n]) => (
+          {visibles.map(([k, n]) => (
             <button key={k} type="button" aria-current={pestana === k ? "page" : undefined} onClick={() => irA(k)}><span className="pn-nav-et"><Icono k={k} />{n}</span>{k === "ventas" && pendientes > 0 && <span className="pn-badge">{pendientes}</span>}{k === "tareas" && tareasAbiertas > 0 && <span className="pn-badge">{tareasAbiertas}</span>}</button>
           ))}
         </nav>
         <div className="pn-side-pie">
-          <span>{datos.meta.dms ? `DMs de Instagram ${hace(datos.meta.dms)}` : "DMs de Instagram: pendiente"}</span>
-          <span>Datos {hace(datos.meta.perfil)}</span>
+          {esAdmin ? <>
+            <span>{datos.meta.dms ? `DMs de Instagram ${hace(datos.meta.dms)}` : "DMs de Instagram: pendiente"}</span>
+            <span>Datos {hace(datos.meta.perfil)}</span>
+          </> : <span>Has entrado como <b>{usuario.nombre}</b></span>}
           <button type="button" className="pn-link" onClick={salir}>Salir</button>
         </div>
       </aside>
@@ -1352,9 +1443,10 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
           <div>
             <span className="pn-fecha">{fmtLargo.format(new Date()).replace(/^./, (c) => c.toUpperCase())} · <Icono k={pestana} /> {PESTANAS.find(([k]) => k === pestana)?.[1]}</span>
             <h1>{PESTANAS.find(([k]) => k === pestana)?.[1]}</h1>
-            <p className="pn-sub">{nombrePeriodo.charAt(0).toUpperCase() + nombrePeriodo.slice(1)} · embudo actualizado {hace(datos.meta.embudo)}</p>
+            {!sinPeriodo && <p className="pn-sub">{nombrePeriodo.charAt(0).toUpperCase() + nombrePeriodo.slice(1)} · embudo actualizado {hace(datos.meta.embudo)}</p>}
           </div>
           <div className="pn-top-acc">
+            {!sinPeriodo && <>
             <div className="pn-chips" role="group" aria-label="Periodo">
               {PERIODOS.map((p) => <button key={p} type="button" aria-pressed={periodo === p} onClick={() => setPeriodo(p)}>{p === "mes" ? "Este mes" : `${p} d`}</button>)}
             </div>
@@ -1367,7 +1459,8 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               {esSemana && desde < lunesHoy && <button type="button" className="pn-link" aria-label="Semana siguiente" onClick={() => setPeriodo(`sem:${sumarDias(desde, 7)}`)}>›</button>}
             </div>
             <button type="button" className="pn-btn" disabled={!!actualizando} onClick={() => actualizar(true)}>{actualizando ? "Actualizando…" : "↻ Actualizar"}</button>
-            <span className="pn-avatar" aria-hidden="true">D</span>
+            </>}
+            <span className="pn-avatar" aria-hidden="true">{esAdmin ? "D" : (usuario.nombre || "?").charAt(0).toUpperCase()}</span>
           </div>
         </header>
 
@@ -2503,6 +2596,156 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               )) : <p className="pn-vacio">Sin publicaciones todavía.</p>}
             </div>
           </Seccion>
+        )}
+
+        {pestana === "ofertas" && (() => {
+          const cuenta = { lanzar: 0, esperar: 0, no: 0 };
+          filasSemana.forEach((o) => { const p = puntosOferta(o); if (p >= 4) cuenta.lanzar++; else if (p >= 2) cuenta.esperar++; else cuenta.no++; });
+          const porCopiar = filasSemanaAnterior.filter((f) => f.clienta.trim() && !filasSemana.some((x) => x.clienta.trim().toLowerCase() === f.clienta.trim().toLowerCase())).length;
+          const esEsta = ofSemana === lunesDe(hoy);
+          return (
+            <>
+              <div className="pn-sem-nav">
+                <button type="button" className="pn-btn pn-btn-sec" onClick={() => setOfSemana(sumarDias(ofSemana, -7))} aria-label="Semana anterior">←</button>
+                <div><b>{esEsta ? "Esta semana" : ofSemana === sumarDias(lunesDe(hoy), -7) ? "La semana pasada" : `Semana del ${dia(ofSemana)}`}</b><small>{dia(ofSemana)} – {dia(sumarDias(ofSemana, 6))}</small></div>
+                <button type="button" className="pn-btn pn-btn-sec" onClick={() => setOfSemana(sumarDias(ofSemana, 7))} aria-label="Semana siguiente">→</button>
+                {!esEsta && <button type="button" className="pn-link" onClick={() => setOfSemana(lunesDe(hoy))}>Volver a esta semana</button>}
+              </div>
+              <div className="pn-kpis">
+                <Kpi destacado etiqueta="Clientas evaluadas" valor={int(filasSemana.length)} pie="esta semana del tracker" />
+                <Kpi etiqueta="🔥 Lanzar oferta" valor={int(cuenta.lanzar)} pie="4 a 6 puntos" tono={cuenta.lanzar ? "ok" : "neutro"} />
+                <Kpi etiqueta="Esperar / reforzar" valor={int(cuenta.esperar)} pie="2 a 3 puntos: celebra un logro pequeño" tono={cuenta.esperar ? "warn" : "neutro"} />
+                <Kpi etiqueta="No lanzar todavía" valor={int(cuenta.no)} pie="0 a 1 puntos" />
+              </div>
+              <Seccion titulo="Tracker de upsell — Clientas calientes" sub="Revísalo cada semana, justo antes de lanzar tu oferta. Una fila por clienta; los puntos y el estado se calculan solos."
+                accion={<div className="pn-of-acc">
+                  {porCopiar > 0 && <button type="button" className="pn-btn pn-btn-sec" onClick={copiarSemanaAnterior}>Copiar {porCopiar} clientas de la semana anterior</button>}
+                  <button type="button" className="pn-btn" onClick={anadirClienta}>+ Añadir clienta</button>
+                </div>}>
+                {errOferta && <p className="pn-err" role="alert">{errOferta}</p>}
+                <datalist id="pn-clientas">{nombresClientas.map((n) => <option key={n} value={n} />)}</datalist>
+                {/* Móvil: una tarjeta por clienta */}
+                <div className="pn-of-tarjetas">
+                  {filasSemana.length ? filasSemana.map((o) => {
+                    const p = puntosOferta(o); const [txt, tono] = estadoOferta(p);
+                    return (
+                      <article key={o.id} className={`pn-of-tarjeta tono-${tono}`}>
+                        <div className="pn-of-tarjeta-top">
+                          <input className="pn-of-nombre" type="text" list="pn-clientas" placeholder="Nombre de la clienta" aria-label="Clienta" key={`m-${o.id}-${o.clienta}`} defaultValue={o.clienta}
+                            onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== o.clienta) cambiarOferta(o.id, { clienta: v }); }} />
+                          <button type="button" className="pn-link pn-of-borrar" aria-label={`Borrar ${o.clienta}`} onClick={() => borrarOferta(o)}>✕</button>
+                        </div>
+                        <div className="pn-of-estado"><b>{p} puntos</b><span className={`pn-pill tono-${tono}`}>{txt}</span>
+                          <input className="pn-of-fecha" type="date" aria-label={`Fecha de ${o.clienta}`} value={o.fecha} onChange={(ev) => ev.target.value && cambiarOferta(o.id, { fecha: ev.target.value })} /></div>
+                        <div className="pn-of-crits">
+                          {CRITERIOS_OFERTA.map(([t], i) => (
+                            <div key={t}><span>{t}</span><SiNo valor={o.c[i] || ""} etiqueta={`${t} · ${o.clienta}`} onCambio={(v) => cambiarOferta(o.id, { c: o.c.map((x, j) => (j === i ? v : x)) })} /></div>
+                          ))}
+                        </div>
+                        <input className="pn-nota" type="text" placeholder="Notas" aria-label={`Notas de ${o.clienta}`} key={`m-${o.id}-${o.notas || ""}`} defaultValue={o.notas || ""}
+                          onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== (o.notas || "")) cambiarOferta(o.id, { notas: v }); }} />
+                        {o.autor && <small className="pn-of-autor">Última edición: {o.autor}</small>}
+                      </article>
+                    );
+                  }) : <p className="pn-vacio">Aún no hay clientas en esta semana.</p>}
+                </div>
+                <div className="pn-tablewrap pn-of-tablawrap">
+                  <table className="pn-table pn-of-tabla">
+                    <thead><tr>
+                      <th>Clienta</th><th>Fecha</th>
+                      {CRITERIOS_OFERTA.map(([t, d]) => <th key={t} title={d} className="pn-of-crit">{t}</th>)}
+                      <th>Puntos</th><th>Estado</th><th>Notas</th><th><span className="pn-vh">Borrar</span></th>
+                    </tr></thead>
+                    <tbody>
+                      {filasSemana.length ? filasSemana.map((o) => {
+                        const p = puntosOferta(o); const [txt, tono] = estadoOferta(p);
+                        return (
+                          <tr key={o.id}>
+                            <td><input className="pn-of-nombre" type="text" list="pn-clientas" placeholder="Nombre" aria-label="Clienta" key={`${o.id}-${o.clienta}`} defaultValue={o.clienta}
+                              onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== o.clienta) cambiarOferta(o.id, { clienta: v }); }} /></td>
+                            <td><input className="pn-of-fecha" type="date" aria-label={`Fecha de ${o.clienta}`} value={o.fecha} onChange={(ev) => ev.target.value && cambiarOferta(o.id, { fecha: ev.target.value })} /></td>
+                            {CRITERIOS_OFERTA.map(([t], i) => (
+                              <td key={t}><SiNo valor={o.c[i] || ""} etiqueta={`${t} · ${o.clienta}`} onCambio={(v) => cambiarOferta(o.id, { c: o.c.map((x, j) => (j === i ? v : x)) })} /></td>
+                            ))}
+                            <td className="pn-of-puntos">{p}</td>
+                            <td><span className={`pn-pill tono-${tono}`}>{txt}</span></td>
+                            <td><input className="pn-nota" type="text" placeholder="Notas" aria-label={`Notas de ${o.clienta}`} key={`${o.id}-${o.notas || ""}`} defaultValue={o.notas || ""}
+                              onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== (o.notas || "")) cambiarOferta(o.id, { notas: v }); }} />
+                              {o.autor && <small className="pn-of-autor">{o.autor}</small>}</td>
+                            <td><button type="button" className="pn-link pn-of-borrar" aria-label={`Borrar ${o.clienta}`} onClick={() => borrarOferta(o)}>✕</button></td>
+                          </tr>
+                        );
+                      }) : <tr><td colSpan={12} className="pn-vacio">Aún no hay clientas en esta semana. Pulsa «+ Añadir clienta»{porCopiar ? " o copia las de la semana anterior" : ""}.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </Seccion>
+              <Seccion titulo="Cómo usarlo" sub="Lanza el upsell solo a las clientas marcadas como «Lanzar oferta» esa semana.">
+                <ol className="pn-of-pasos">
+                  <li>Añade una fila por clienta cada semana que la evalúes (o copia las de la semana anterior).</li>
+                  <li>Marca Sí o No en cada uno de los 6 criterios.</li>
+                  <li>Los puntos suman los Sí (0 a 6) y el estado te dice si está lista: 4 o más = lanzar oferta.</li>
+                </ol>
+                <dl className="pn-of-criterios">
+                  {CRITERIOS_OFERTA.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}
+                </dl>
+                <p className="pn-sub"><b>Umbral:</b> 4-6 puntos, lanzar. 2-3 puntos, esperar y reforzar (por ejemplo, celebrar un logro pequeño). 0-1 puntos, no lanzar todavía.</p>
+              </Seccion>
+            </>
+          );
+        })()}
+
+        {pestana === "equipo" && esAdmin && (
+          <>
+            {errEquipo && <p className="pn-err" role="alert">{errEquipo}</p>}
+            {claveMostrada && (
+              <div className="pn-clave" role="status">
+                <p>Contraseña de <b>{claveMostrada.email}</b> (cópiala ahora: no se vuelve a mostrar):</p>
+                <code>{claveMostrada.clave}</code>
+                <div>
+                  <button type="button" className="pn-btn" onClick={() => copiar("clave", `Panel de Fit con Damián\nhttps://fitcondamian.com/panel-fcd\nCorreo: ${claveMostrada.email}\nContraseña: ${claveMostrada.clave}`)}>{copiado === "clave" ? "Copiado ✓" : "Copiar acceso para enviárselo"}</button>
+                  <button type="button" className="pn-link" onClick={() => setClaveMostrada(null)}>Ya la he copiado</button>
+                </div>
+              </div>
+            )}
+            <Seccion titulo="Dar acceso a alguien del equipo" sub="Entrará en fitcondamian.com/panel-fcd con su correo y su contraseña, y solo verá las partes que marques.">
+              <form className="pn-form" onSubmit={async (ev) => { ev.preventDefault(); if (await guardarMiembro({ ...nuevoMiembro })) setNuevoMiembro({ nombre: "", email: "", areas: ["ofertas"] }); }}>
+                <label>Nombre<input type="text" required value={nuevoMiembro.nombre} onChange={(ev) => setNuevoMiembro({ ...nuevoMiembro, nombre: ev.target.value })} /></label>
+                <label>Correo<input type="email" required value={nuevoMiembro.email} onChange={(ev) => setNuevoMiembro({ ...nuevoMiembro, email: ev.target.value })} /></label>
+                <fieldset className="pn-form-ancho pn-areas">
+                  <legend>Qué puede ver y rellenar</legend>
+                  {AREAS.map((a) => (
+                    <label key={a.k} className="pn-area"><input type="checkbox" checked={nuevoMiembro.areas.includes(a.k)} onChange={(ev) => setNuevoMiembro({ ...nuevoMiembro, areas: ev.target.checked ? [...nuevoMiembro.areas, a.k] : nuevoMiembro.areas.filter((x) => x !== a.k) })} />
+                      <span><b>{a.n}</b>{a.datos && <em> · ve datos del negocio</em>}<small>{a.ayuda}</small></span></label>
+                  ))}
+                </fieldset>
+                <div className="pn-form-ancho"><button type="submit" className="pn-btn" disabled={!nuevoMiembro.areas.length}>Crear acceso</button></div>
+              </form>
+              <p className="pn-sub">Si marcas cualquier parte con «ve datos del negocio», esa persona recibe los datos completos del panel (aunque solo vea esas pestañas). Para que solo rellene, deja únicamente Ofertas clientas, Agenda o Llamadas y ventas.</p>
+            </Seccion>
+            <Seccion titulo="Personas con acceso" sub="Al cambiar las áreas o quitar el acceso, su sesión se cierra al momento.">
+              {equipo === null ? <p className="pn-sub">Cargando…</p> : equipo.length ? (
+                <div className="pn-equipo">
+                  {equipo.map((m) => (
+                    <article key={m.email} className={`pn-miembro${m.activo ? "" : " is-off"}`}>
+                      <header><div><b>{m.nombre || m.email}</b><small>{m.email} · {m.ultimoAcceso ? `entró ${hace(m.ultimoAcceso)}` : "aún no ha entrado"}</small></div>
+                        <span className={`pn-pill tono-${m.activo ? "ok" : "neutro"}`}>{m.activo ? "Activo" : "Pausado"}</span></header>
+                      <div className="pn-areas-mini">
+                        {AREAS.map((a) => (
+                          <label key={a.k}><input type="checkbox" checked={m.areas.includes(a.k)} onChange={(ev) => guardarMiembro({ email: m.email, areas: ev.target.checked ? [...m.areas, a.k] : m.areas.filter((x) => x !== a.k) })} />{a.n}</label>
+                        ))}
+                      </div>
+                      <footer>
+                        <button type="button" className="pn-link" onClick={() => guardarMiembro({ email: m.email, activo: !m.activo })}>{m.activo ? "Pausar acceso" : "Reactivar"}</button>
+                        <button type="button" className="pn-link" onClick={() => guardarMiembro({ email: m.email, nuevaClave: true })}>Nueva contraseña</button>
+                        <button type="button" className="pn-link pn-peligro" onClick={() => borrarMiembro(m)}>Quitar acceso</button>
+                      </footer>
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="pn-sub">Todavía no has dado acceso a nadie.</p>}
+            </Seccion>
+          </>
         )}
 
         {pestana === "fuentes" && (

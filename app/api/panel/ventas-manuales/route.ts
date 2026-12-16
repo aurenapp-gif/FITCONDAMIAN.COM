@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { almacenListo, guardar, leer } from "../../../_panel/store";
+import { soloVigente } from "../../../_panel/equipo";
 
 // Ventas apuntadas a mano (transferencia, Bizum, efectivo…). Protegida por la sesión del panel (middleware).
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export type VentaManual = {
 const texto = (v: unknown, max = 200) => String(v ?? "").trim().slice(0, max);
 
 export async function POST(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   if (!almacenListo()) return NextResponse.json({ error: "Falta conectar el almacenamiento." }, { status: 503 });
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return NextResponse.json({ error: "Datos no válidos" }, { status: 400 }); }
@@ -35,6 +37,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   if (!almacenListo()) return NextResponse.json({ error: "Falta conectar el almacenamiento." }, { status: 503 });
   const id = new URL(req.url).searchParams.get("id") || "";
   const todas = await leer<VentaManual[]>("ventas_manuales", []);
@@ -46,6 +49,7 @@ export async function DELETE(req: Request) {
 
 // Corregir una venta manual ya apuntada: lo que te llega (neto) y el método de cobro.
 export async function PATCH(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   if (!almacenListo()) return NextResponse.json({ error: "Falta conectar el almacenamiento." }, { status: 503 });
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return NextResponse.json({ error: "Datos no válidos" }, { status: 400 }); }

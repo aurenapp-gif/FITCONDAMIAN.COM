@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { guardar, leer, marcarSync } from "../../../_panel/store";
+import { soloVigente } from "../../../_panel/equipo";
 
 // Tareas marcadas como hechas en el panel (solo con sesión). POST { id, hecha }
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   let c: { id?: unknown; hecha?: unknown };
   try { c = await req.json(); } catch { return NextResponse.json({ error: "JSON no válido" }, { status: 400 }); }
   const id = String(c.id || "").slice(0, 160);

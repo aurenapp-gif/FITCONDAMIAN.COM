@@ -34,12 +34,42 @@ export async function crearSesion(): Promise<string | null> {
   return `${exp}.${await firmar(String(exp), s)}`;
 }
 
-export async function sesionValida(valor: string | undefined): Promise<boolean> {
+// Sesiones del equipo: "e1.<caduca>.<datos en base64url>.<firma>". Los datos llevan el correo, las áreas y la versión del usuario.
+export const DURACION_EQUIPO_S = 60 * 60 * 24 * 7; // 7 días
+export type Sesion = { rol: "duena" } | { rol: "equipo"; email: string; areas: string[]; v: number };
+
+const b64 = (t: string) => btoa(String.fromCharCode(...Array.from(enc.encode(t)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const deB64 = (t: string) => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+
+export async function crearSesionEquipo(email: string, areas: string[], v: number): Promise<string | null> {
   const s = secreto();
-  if (!s || !valor) return false;
-  const [exp, sig] = valor.split(".");
-  if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now() / 1000) return false;
-  return iguales(sig, await firmar(exp, s));
+  if (!s) return null;
+  const exp = Math.floor(Date.now() / 1000) + DURACION_EQUIPO_S;
+  const base = `e1.${exp}.${b64(JSON.stringify({ e: email, a: areas, v }))}`;
+  return `${base}.${await firmar(base, s)}`;
+}
+
+export async function leerSesion(valor: string | undefined): Promise<Sesion | null> {
+  const s = secreto();
+  if (!s || !valor) return null;
+  const partes = valor.split(".");
+  if (partes[0] === "e1" && partes.length === 4) {
+    const [, exp, datos, sig] = partes;
+    if (!/^\d+$/.test(exp) || Number(exp) < Date.now() / 1000) return null;
+    if (!iguales(sig, await firmar(`e1.${exp}.${datos}`, s))) return null;
+    try {
+      const d = JSON.parse(deB64(datos)) as { e?: string; a?: string[]; v?: number };
+      if (!d.e || !Array.isArray(d.a)) return null;
+      return { rol: "equipo", email: d.e, areas: d.a, v: Number(d.v) || 0 };
+    } catch { return null; }
+  }
+  const [exp, sig] = partes;
+  if (partes.length !== 2 || !exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now() / 1000) return null;
+  return iguales(sig, await firmar(exp, s)) ? { rol: "duena" } : null;
+}
+
+export async function sesionValida(valor: string | undefined): Promise<boolean> {
+  return (await leerSesion(valor)) !== null;
 }
 
 export function contrasenaCorrecta(intento: string): boolean {

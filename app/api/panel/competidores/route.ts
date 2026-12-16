@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
 import { guardar, leer, marcarSync } from "../../../_panel/store";
+import { soloVigente } from "../../../_panel/equipo";
 
 // Cuentas de Instagram del sector que se estudian cada noche (solo con sesión del panel).
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   return NextResponse.json({ cuentas: await leer<string[]>("competidores", []) });
 }
 
 export async function POST(req: Request) {
+  const sinAcceso = await soloVigente(); if (sinAcceso) return sinAcceso;
   let c: { cuentas?: unknown };
   try { c = await req.json(); } catch { return NextResponse.json({ error: "JSON no válido" }, { status: 400 }); }
   const cuentas = Array.from(new Set((Array.isArray(c.cuentas) ? c.cuentas : [])
