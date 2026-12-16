@@ -201,3 +201,19 @@ export async function agendarGHL(n: NuevaCita): Promise<Agenda> {
   await guardar("agendas", agendas);
   return agenda;
 }
+
+// Comprueba los permisos de escritura sin cambiar nada: peticiones inválidas a propósito.
+// 401/403 = falta el permiso; cualquier otro error (400/404/422) = el permiso está.
+export async function permisosGHL(): Promise<Record<string, string>> {
+  const probar = async (ruta: string, metodo: "PUT" | "POST", cuerpo: unknown) => {
+    const r = await fetch(new URL(ruta, BASE), { method: metodo, cache: "no-store", body: JSON.stringify(cuerpo),
+      headers: { Authorization: `Bearer ${process.env.GHL_TOKEN}`, Version: "2021-04-15", Accept: "application/json", "Content-Type": "application/json" } });
+    const j = (await r.json().catch(() => ({}))) as { message?: string | string[] };
+    const msg = (Array.isArray(j.message) ? j.message.join(" · ") : String(j.message || "")).slice(0, 120);
+    return `${r.status === 401 || r.status === 403 ? "FALTA" : "OK"} (${r.status}${msg ? `: ${msg}` : ""})`;
+  };
+  return {
+    editarCitas: await probar("/calendars/events/appointments/permiso-prueba-inexistente", "PUT", { appointmentStatus: "confirmed" }),
+    editarContactos: await probar("/contacts/upsert", "POST", {}),
+  };
+}
