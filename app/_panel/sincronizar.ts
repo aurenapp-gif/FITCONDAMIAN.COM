@@ -102,7 +102,7 @@ const tienePalabraClave = (t: string) => palabras(t).some((w) => PALABRAS_CLAVE.
 
 // Plantillas de apertura (sin acentos ni mayúsculas): b = bienvenida, s = mensaje a seguidora, o = otros, h = reacción a historia
 const sinAcentos = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-function tipoApertura(texto: string): "b" | "s" | "o" | "h" | null {
+export function tipoApertura(texto: string): "b" | "s" | "o" | "h" | null {
   const n = sinAcentos(texto);
   if ((n.includes("pillado") && n.includes("movil")) || n.includes("darte la bienvenida")) return "b";
   if (n.includes("llevo viendo") || n.includes("llevo un tiempo viendote") || n.includes("llevo viendote") || n.includes("pregunta super rapida") || n.includes("desde que me sigues")) return "s";

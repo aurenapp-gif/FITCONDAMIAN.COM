@@ -5,7 +5,7 @@ import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
-import { atribucionVentas, estudioAperturasMeta, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
+import { atribucionVentas, diaMadrid, estudioAperturasMeta, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 import { guardarClientas, leerClientas } from "../../../_panel/clientas";
 import { agendarGHL, calendariosGHL, ghlListo, huecosGHL, permisosGHL, syncGHL } from "../../../_panel/ghl";
 
@@ -40,6 +40,45 @@ export async function GET(req: Request) {
       }
     }
     return NextResponse.json({ semanas: Object.entries(sem).sort().map(([w, v]) => ({ semana: w, personas: v.personas.size, activas: v.activas.size, mensajes: v.mensajes })), ejemplos });
+  }
+  if (q._salientes) {
+    // Lo que enviamos cada día (solo lectura): todos los mensajes nuestros, los que abren conversación
+    // (primer mensaje de la conversación) y las plantillas más usadas, con nombres y datos tapados.
+    const desde = String(q._salientes);
+    const cache = await leer<Record<string, { msgs: { t: string; o: number; x?: string; k?: string }[] }>>("dms", {});
+    const est = await leer<Record<string, unknown>>("dms_estado", {});
+    const dia = (t: string) => diaMadrid(t);
+    const tapar = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/\S+@\S+/g, "[correo]").replace(/@[\w.]+/g, "@…").replace(/\+?\d[\d\s.-]{7,}\d/g, "[tel]")
+      .replace(/^(\W*(hola|holaa+|hey|buenas|ey|holi)\W+)([a-zñ]+)/, "$1[nombre]")
+      .replace(/\s+/g, " ").trim().slice(0, 90);
+    type D = { nuestros: number; abren: number; abren_tipo: Record<string, number>; reabren: number; reabren_tipo: Record<string, number>; ellas: number };
+    const dias: Record<string, D> = {};
+    const plantillas: Record<string, { n: number; tipo: string; dias: Record<string, number>; responden: number }> = {};
+    for (const c of Object.values(cache)) {
+      const ms = c.msgs.slice().sort((a, b) => a.t.localeCompare(b.t));
+      ms.forEach((m, i) => {
+        const d = dia(m.t); if (d < desde) return;
+        const x = (dias[d] ||= { nuestros: 0, abren: 0, abren_tipo: {}, reabren: 0, reabren_tipo: {}, ellas: 0 });
+        if (!m.o) { x.ellas++; return; }
+        x.nuestros++;
+        const prev = ms[i - 1];
+        const abre = i === 0;
+        // "reabre": mensaje nuestro tras más de 3 días sin actividad en la conversación.
+        const reabre = !abre && prev && new Date(m.t).getTime() - new Date(prev.t).getTime() > 3 * 864e5;
+        if (!abre && !reabre) return;
+        const tipo = tipoApertura(m.x || "") || (m.k ? "[" + m.k + "]" : "sin_clasificar");
+        if (abre) { x.abren++; x.abren_tipo[tipo] = (x.abren_tipo[tipo] || 0) + 1; }
+        else { x.reabren++; x.reabren_tipo[tipo] = (x.reabren_tipo[tipo] || 0) + 1; }
+        const k = (abre ? "ABRE · " : "REABRE · ") + tapar(m.x || "[" + (m.k || "sin texto") + "]");
+        const p = (plantillas[k] ||= { n: 0, tipo, dias: {}, responden: 0 });
+        p.n++; p.dias[d] = (p.dias[d] || 0) + 1;
+        if (ms.slice(i + 1).some((y) => !y.o)) p.responden++;
+      });
+    }
+    return NextResponse.json({ dms_estado: { leido: est.leido, tope: est.tope, error: est.error, objetivo: est.objetivo }, conversaciones: Object.keys(cache).length,
+      dias: Object.entries(dias).sort().map(([d, v]) => ({ dia: d, ...v })),
+      plantillas: Object.entries(plantillas).filter(([, v]) => v.n >= 3).sort((a, b) => b[1].n - a[1].n).slice(0, 40).map(([k, v]) => ({ texto: k, ...v })) });
   }
   if (q._sincro) {
     // Última actualización de cada fuente y las últimas ejecuciones (solo lectura).
