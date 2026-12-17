@@ -664,6 +664,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
         s_env: num(nuevo ? d.ap_s : d.saludo_entran), s_resp: num(nuevo ? d.ap_s_resp : d.saludo_conversan),
         o_env: num(d.ap_o) + num(d.ap_h), o_resp: num(d.ap_o_resp) + num(d.ap_h_resp),
         manual: d.ap_manual === undefined ? null : num(d.ap_manual),
+        nuevo: num(d.ap_nuevo),
         entran: ORIGENES.reduce((t, [o]) => t + num(d[`${o}_entran`]), 0),
         conversan: ORIGENES.reduce((t, [o]) => t + num(d[`${o}_conversan`]), 0),
       };
@@ -1609,6 +1610,9 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               </div>
               <p className="pn-sub">Lead magnet: comentan una palabra clave (o una o dos palabras) en un reel y les escribimos por privado. Palabra clave: nos escriben por privado QUIERO, INFO u otra palabra clave de vuestros anuncios o publicaciones. Historia: el setter les escribe porque reaccionaron a una historia.</p>
             </Seccion>
+            {(() => { const sinPlantilla = aperturas.filas.reduce((t, f) => t + f.nuevo, 0); return sinPlantilla >= 10 ? (
+              <div className="pn-aviso">⚠️ Hay {int(sinPlantilla)} primeros mensajes en este periodo con un texto que el panel no reconoce (¿plantilla nueva del setter?). No se cuentan como bienvenidas ni como mensajes a seguidoras hasta que se añada la plantilla.</div>
+            ) : null; })()}
             <Seccion titulo="Primeros mensajes enviados y respondidos cada día">
               <Barras
                 filas={aperturas.filas.map((f) => ({ x: f.fecha, b: f.b_env, s: f.s_env, o: f.o_env, r: f.b_resp + f.s_resp + f.o_resp }))}
@@ -1616,7 +1620,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 etiqueta={dia} extra={(f) => `Respondieron: ${int(num(f.r))}`} vacio="Todavía no hay días calculados."
               />
             </Seccion>
-            <Seccion titulo="Detalle por día" sub='Bienvenidas: "me has pillado (justo) con el móvil…". Seguidoras: "te llevo viendo un tiempo…" y "llevo un tiempo viéndote…". Otros: consejo, vídeo de turnos e historias.'>
+            <Seccion titulo="Detalle por día" sub='Bienvenidas: "me has pillado (justo) con el móvil…". Seguidoras: "te llevo viendo un tiempo…", "llevo un tiempo viéndote…", "te quería hacer una preguntita rápida…" y "he visto que te ha gustado mi publicación…". Otros: consejo, vídeo de turnos e historias.'>
               <div className="pn-tablewrap">
                 <table className="pn-table">
                   <thead><tr><th>Día</th><th className="r">Bienvenidas</th><th className="r">Responden</th><th className="r">%</th><th className="r">A seguidoras</th><th className="r">Responden</th><th className="r">%</th><th className="r">Otros</th><th className="r">Manuales totales</th></tr></thead>

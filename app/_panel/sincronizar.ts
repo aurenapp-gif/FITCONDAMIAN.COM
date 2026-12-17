@@ -105,7 +105,9 @@ const sinAcentos = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0
 export function tipoApertura(texto: string): "b" | "s" | "o" | "h" | null {
   const n = sinAcentos(texto);
   if ((n.includes("pillado") && n.includes("movil")) || n.includes("darte la bienvenida")) return "b";
-  if (n.includes("llevo viendo") || n.includes("llevo un tiempo viendote") || n.includes("llevo viendote") || n.includes("pregunta super rapida") || n.includes("desde que me sigues")) return "s";
+  if (n.includes("llevo viendo") || n.includes("llevo un tiempo viendote") || n.includes("llevo viendote") || n.includes("pregunta super rapida") || n.includes("desde que me sigues")
+    // Plantillas de The Collie (desde el 14/12): "te quería hacer una preguntita rápida… estoy mejorando mi contenido" y "he visto que te ha gustado mi publicación".
+    || n.includes("preguntita rapida") || n.includes("mejorando mi contenido") || n.includes("te ha gustado mi publicacion")) return "s";
   if (n.includes("darle algun consejo") || n.includes("video de trabajo a turnos")) return "o";
   if (n.includes("reaccionado a mi historia")) return "h";
   return null;
@@ -288,7 +290,7 @@ export async function syncEmbudo(diasAtras = 21, opciones: { fuente?: "meta" | "
   for (let d = desde; d <= hasta; d = sumarDias(d, 1)) {
     const doc: Dia = { fecha: d, conversaciones_revisadas: 0, ids: Object.fromEntries(ORIGENES.map((o) => [o, []])) as unknown as Record<Origen, string[]>, pd: Object.fromEntries(ORIGENES.map((o) => [o, nuevasPerdidas()])) as unknown as Record<Origen, Perdidas> };
     ORIGENES.forEach((o) => ["entran", "conversan", "final", "datos"].forEach((k) => { doc[`${o}_${k}`] = 0; }));
-    ["b", "s", "o", "h"].forEach((t) => { doc[`ap_${t}`] = 0; doc[`ap_${t}_resp`] = 0; });
+    ["b", "s", "o", "h"].forEach((t) => { doc[`ap_${t}`] = 0; doc[`ap_${t}_resp`] = 0; }); doc.ap_nuevo = 0;
     doc.ap_manual = 0;
     embudo[d] = doc;
   }
@@ -394,7 +396,15 @@ export async function syncEmbudo(diasAtras = 21, opciones: { fuente?: "meta" | "
         if (em) em.ap_manual = ((em.ap_manual as number) || 0) + 1; // todo lo que el setter manda a mano (fuera de Ninjo)
       }
       const t = tipoApertura(m.content || "");
-      if (!t) return;
+      if (!t) {
+        // Primer mensaje nuestro con un texto que no es de ninguna plantilla conocida: puede ser una plantilla nueva del setter.
+        const previos = msgs.slice(0, i).filter((x) => x.type !== "COMMENT");
+        if (!previos.length && (m.type === "TEXT" || !m.type) && !/closer|equipo de ventas|ampliando equipo|setter/.test(sinAcentosTxt(m.content || ""))) {
+          const en = embudo[diaMadrid(m.sent_at)];
+          if (en) en.ap_nuevo = ((en.ap_nuevo as number) || 0) + 1;
+        }
+        return;
+      }
       const e = embudo[diaMadrid(m.sent_at)];
       if (!e) return;
       const resp = msgs.slice(i + 1).some((x) => x.direction === "INBOUND" && x.type !== "COMMENT" && String(x.sent_at || "") > String(m.sent_at));
