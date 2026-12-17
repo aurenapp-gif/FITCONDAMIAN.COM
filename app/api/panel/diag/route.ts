@@ -183,7 +183,7 @@ export async function GET(req: Request) {
   if (q._embudodias) {
     const emb = await leer<Record<string, Record<string, unknown>>>("embudo", {});
     const sum = (v: Record<string, unknown>, suf: string) => Object.entries(v).filter(([k, x]) => k.endsWith(suf) && typeof x === "number").reduce((t, [, x]) => t + Number(x), 0);
-    return NextResponse.json(Object.entries(emb).sort().slice(-Number(q._embudodias)).map(([k, v]) => ({ dia: k, calc: v.calculado_en, entran: sum(v, "_entran"), conversan: sum(v, "_conversan"), ap_b: v.ap_b, ap_s: v.ap_s, k_conv: v.k_conv, k_ofertas: v.k_ofertas, rev: v.conversaciones_revisadas })));
+    return NextResponse.json(Object.entries(emb).sort().slice(-Number(q._embudodias)).map(([k, v]) => ({ dia: k, calc: v.calculado_en, entran: sum(v, "_entran"), conversan: sum(v, "_conversan"), ap_b: v.ap_b, ap_s: v.ap_s, ap_b_resp: v.ap_b_resp, ap_s_resp: v.ap_s_resp, ap_nuevo: v.ap_nuevo, k_datos: v.k_datos, k_conv: v.k_conv, k_ofertas: v.k_ofertas, rev: v.conversaciones_revisadas })));
   }
   if (q._dmsmuestra) {
     try { return NextResponse.json(await muestraDMs(Number(q._dmsmuestra) || 3)); } catch (e) { return NextResponse.json({ error: String(e) }); }
