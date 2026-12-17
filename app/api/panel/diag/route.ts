@@ -23,6 +23,24 @@ export async function GET(req: Request) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
   }
+  if (q._buscardm) {
+    // Mensajes de ellas (no nuestros) que encajan con una expresión: cuántos por semana y algunos ejemplos recortados, sin nombres.
+    const re = new RegExp(String(q._buscardm), "i");
+    const desde = String(q.desde || "2026-10-01");
+    const cache = await leer<Record<string, { msgs: { t: string; o: number; x?: string }[] }>>("dms", {});
+    const lunes = (t: string) => { const d = new Date(t); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+    const sem: Record<string, { mensajes: number; personas: Set<string>; activas: Set<string> }> = {};
+    const ejemplos: { t: string; x: string }[] = [];
+    for (const [cid, c] of Object.entries(cache)) {
+      for (const m of c.msgs) {
+        if (m.o || !m.x || m.t.slice(0, 10) < desde) continue;
+        const w = lunes(m.t); const x = (sem[w] ||= { mensajes: 0, personas: new Set(), activas: new Set() });
+        x.activas.add(cid);
+        if (re.test(m.x)) { x.mensajes++; x.personas.add(cid); if (ejemplos.length < 400) ejemplos.push({ t: m.t.slice(0, 10), x: m.x.replace(/@\w+/g, "@…").slice(0, 140) }); }
+      }
+    }
+    return NextResponse.json({ semanas: Object.entries(sem).sort().map(([w, v]) => ({ semana: w, personas: v.personas.size, activas: v.activas.size, mensajes: v.mensajes })), ejemplos });
+  }
   if (q._sincro) {
     // Última actualización de cada fuente y las últimas ejecuciones (solo lectura).
     const meta = await leer<Record<string, string>>("meta", {});
