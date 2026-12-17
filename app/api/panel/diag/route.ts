@@ -23,6 +23,12 @@ export async function GET(req: Request) {
     try { return NextResponse.json(await estudioAperturas(Number(q._aperturas) > 1 ? Number(q._aperturas) : 30)); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
   }
+  if (q._sincro) {
+    // Última actualización de cada fuente y las últimas ejecuciones (solo lectura).
+    const meta = await leer<Record<string, string>>("meta", {});
+    const registro = await leer<Record<string, unknown>[]>("registro", []);
+    return NextResponse.json({ meta, registro: registro.slice(0, 6) });
+  }
   if (q._conv) {
     // Primeros mensajes de una conversación (tipo y texto recortado), para revisar su origen.
     const cache = await leer<Record<string, { msgs: { t: string; o: number; x?: string; k?: string }[] }>>("dms", {});
