@@ -36,7 +36,7 @@ export async function GET(req: Request) {
         if (m.o || !m.x || m.t.slice(0, 10) < desde) continue;
         const w = lunes(m.t); const x = (sem[w] ||= { mensajes: 0, personas: new Set(), activas: new Set() });
         x.activas.add(cid);
-        if (re.test(m.x)) { x.mensajes++; x.personas.add(cid); if (ejemplos.length < 400) ejemplos.push({ t: m.t.slice(0, 10), x: m.x.replace(/@\w+/g, "@…").slice(0, 140) }); }
+        if (re.test(m.x)) { x.mensajes++; x.personas.add(cid); if (ejemplos.length < 400) ejemplos.push({ t: m.t.slice(0, 10), x: m.x.replace(/\S+@\S+/g, "[correo]").replace(/@[\w.]+/g, "@…").replace(/\+?\d[\d\s.-]{7,}\d/g, "[teléfono]").slice(0, 140) }); }
       }
     }
     return NextResponse.json({ semanas: Object.entries(sem).sort().map(([w, v]) => ({ semana: w, personas: v.personas.size, activas: v.activas.size, mensajes: v.mensajes })), ejemplos });
