@@ -50,7 +50,7 @@ export async function GET(req: Request) {
     const dia = (t: string) => diaMadrid(t);
     const tapar = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/\S+@\S+/g, "[correo]").replace(/@[\w.]+/g, "@…").replace(/\+?\d[\d\s.-]{7,}\d/g, "[tel]")
-      .replace(/^(\W*(hola|holaa+|hey|buenas|ey|holi)\W+)([a-zñ]+)/, "$1[nombre]")
+      .replace(/^(\W*(hola+|hey|buenas|e+y+|holi)\W+(que tal\s+)?)([a-zñ]+)/, "$1[nombre]")
       .replace(/\s+/g, " ").trim().slice(0, 90);
     type D = { nuestros: number; abren: number; abren_tipo: Record<string, number>; reabren: number; reabren_tipo: Record<string, number>; ellas: number };
     const dias: Record<string, D> = {};
@@ -78,7 +78,7 @@ export async function GET(req: Request) {
     }
     return NextResponse.json({ dms_estado: { leido: est.leido, tope: est.tope, error: est.error, objetivo: est.objetivo }, conversaciones: Object.keys(cache).length,
       dias: Object.entries(dias).sort().map(([d, v]) => ({ dia: d, ...v })),
-      plantillas: Object.entries(plantillas).filter(([, v]) => v.n >= 3).sort((a, b) => b[1].n - a[1].n).slice(0, 40).map(([k, v]) => ({ texto: k, ...v })) });
+      plantillas: Object.entries(plantillas).filter(([, v]) => v.n >= Number(q.min || 3) && (!q.tipo || v.tipo === q.tipo) && (!q.dia || v.dias[String(q.dia)])).sort((a, b) => b[1].n - a[1].n).slice(0, 40).map(([k, v]) => ({ texto: k, ...v })) });
   }
   if (q._sincro) {
     // Última actualización de cada fuente y las últimas ejecuciones (solo lectura).
