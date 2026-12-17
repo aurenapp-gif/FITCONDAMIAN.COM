@@ -959,7 +959,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
 
   async function actualizar(completo: boolean) {
     setActualizando(completo ? "completa" : "rapida");
-    setMsgAct(completo ? "Recalculando todo con los datos de Ninjo…" : "Actualizando…");
+    setMsgAct(completo ? "Recalculando todo con los mensajes de Instagram…" : "Actualizando…");
     try {
       const r = await fetch(`/api/panel/actualizar${completo ? "?completo=1" : ""}`, { method: "POST" });
       const j = await r.json().catch(() => ({}));
@@ -1080,11 +1080,12 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
 
   const pasadas = llamadas.filter((l) => l.pasada).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
   const proximas = llamadas.filter((l) => !l.pasada).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
-  const ventanaOrigen = [7, 14, 30, 90].find((v) => v >= dias) || 90;
-  const origenesPeriodo = (datos.origenes[String(ventanaOrigen)] || []).slice().sort((a, b) => b.conversaciones - a.conversaciones);
+  // Origen de las conversaciones del periodo, sacado de los mensajes de Instagram (embudo diario).
+  const origenesPeriodo = ORIGENES.map(([o, nombre]) => ({ origen: nombre,
+    conversaciones: diasEmbudo.reduce((t, d) => t + num(d[`${o}_entran`]), 0),
+    responden: diasEmbudo.reduce((t, d) => t + num(d[`${o}_conversan`]), 0) })).filter((o) => o.conversaciones > 0).sort((a, b) => b.conversaciones - a.conversaciones);
   const maxOrigen = Math.max(1, ...origenesPeriodo.map((o) => o.conversaciones));
   const pendientes = ventas.sinMarcar + ventas.ventaSinMarcar;
-  const manualNinjo = datos.control?.manuales_ninjo;
 
   // ----- Bloques reutilizables -----
   const bloqueCuello = (
@@ -1416,7 +1417,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
   const noCualifican = llamadasConResultado.filter((l) => String(resultados[l.id]?.motivo || "").startsWith("No cualifica"));
   const vinieronMarcadas = llamadasConResultado.filter((l) => l.vendido === "si" || l.vendido === "no");
   const recDe = (contacto: string) => datos.recorridos?.[contacto];
-  const origenDe = (contacto: string) => { const r = recDe(contacto); return r ? (Object.fromEntries(ORIGENES) as Record<string, string>)[r.origen] || r.origen : "Sin conversación en Ninjo"; };
+  const origenDe = (contacto: string) => { const r = recDe(contacto); return r ? (Object.fromEntries(ORIGENES) as Record<string, string>)[r.origen] || r.origen : "Sin conversación por Instagram"; };
   const cualificaPor = (clave: (l: (typeof vinieronMarcadas)[number]) => string) => Array.from(vinieronMarcadas.reduce((m, l) => {
     const k = clave(l); const x = m.get(k) || { k, llamadas: 0, noCualifica: 0, compran: 0 };
     x.llamadas++; if (String(resultados[l.id]?.motivo || "").startsWith("No cualifica")) x.noCualifica++; if (l.vendido === "si") x.compran++;
@@ -1565,7 +1566,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               <dl>
                 <dt>Entran</dt><dd>Personas cuya primera conversación de Instagram empezó en el periodo.</dd>
                 <dt>Responden</dt><dd>Nos escriben por privado después de nuestro primer mensaje. Las que nos escriben ellas cuentan siempre.</dd>
-                <dt>Llegan al final</dt><dd>El agente ya les pidió los datos para la llamada (&quot;Datos ya solicitados&quot; en Ninjo).</dd>
+                <dt>Llegan al final</dt><dd>El setter ya les pidió el correo o el teléfono para la llamada.</dd>
                 <dt>Nos dan sus datos</dt><dd>Dejaron su correo en la conversación.</dd>
                 <dt>Agendan, vienen, compran</dt><dd>Llamada reservada en GoHighLevel sin cancelar; las que vinieron y las que compraron según lo marcado.</dd>
                 <dt>Objetivos</dt><dd>Responden {OBJETIVOS.responden}% · final {OBJETIVOS.final}% · datos {OBJETIVOS.datos}% · agendan {OBJETIVOS.agendan}% · vienen {OBJETIVOS.vienen}% · compran {OBJETIVOS.compran}%. Verde si se cumple, ámbar si está cerca, rojo si está lejos. Dime si quieres otros.</dd>
@@ -1581,7 +1582,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               <Kpi destacado etiqueta="Responden a la bienvenida" valor={pct(ratio(aperturas.tot.b_resp, aperturas.tot.b_env))} tono={tonoObjetivo(ratio(aperturas.tot.b_resp, aperturas.tot.b_env), OBJETIVOS.responden)} pie={`${int(aperturas.tot.b_resp)} de ${int(aperturas.tot.b_env)}`} />
               <Kpi destacado etiqueta="Mensajes a seguidoras" valor={int(aperturas.tot.s_env)} pie={`${int(aperturas.n ? Math.round(aperturas.tot.s_env / aperturas.n) : null)} al día`} spark={porDia((d) => embPorFecha.get(d)?.s_env || 0)} />
               <Kpi destacado etiqueta="Responden al mensaje" valor={pct(ratio(aperturas.tot.s_resp, aperturas.tot.s_env))} tono={tonoObjetivo(ratio(aperturas.tot.s_resp, aperturas.tot.s_env), OBJETIVOS.responden)} pie={`${int(aperturas.tot.s_resp)} de ${int(aperturas.tot.s_env)}`} />
-              <Kpi etiqueta="Mensajes manuales del setter" valor={int(aperturas.tot.manual)} pie={manualNinjo ? `Ninjo registra ${int(manualNinjo["1"])} en 24 h` : "aperturas y seguimientos"} spark={porDia((d) => embPorFecha.get(d)?.manual || 0)} />
+              <Kpi etiqueta="Mensajes manuales del setter" valor={int(aperturas.tot.manual)} pie="aperturas y seguimientos" spark={porDia((d) => embPorFecha.get(d)?.manual || 0)} />
               <Kpi etiqueta="Seguidores" valor={int(datos.perfil?.seguidores)} pie={seguidoresNeto == null ? "crecimiento neto: en unos días" : `${seguidoresNeto >= 0 ? "+" : ""}${int(seguidoresNeto)} ${nombrePeriodo}`} />
             </div>
             <Seccion titulo="De dónde entra cada conversación, día a día" sub="Personas que empiezan a hablar con nosotros cada día, según cómo llegan. Entre paréntesis, cuántas de ellas conversan (responden por privado).">
@@ -1606,7 +1607,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                   </tbody>
                 </table>
               </div>
-              <p className="pn-sub">Lead magnet: comentan una palabra clave (o una o dos palabras) en un reel y les escribimos por privado. Palabra clave: nos escriben por privado QUIERO, INFO u otra palabra de los disparadores de Ninjo. Historia: el setter les escribe porque reaccionaron a una historia.</p>
+              <p className="pn-sub">Lead magnet: comentan una palabra clave (o una o dos palabras) en un reel y les escribimos por privado. Palabra clave: nos escriben por privado QUIERO, INFO u otra palabra clave de vuestros anuncios o publicaciones. Historia: el setter les escribe porque reaccionaron a una historia.</p>
             </Seccion>
             <Seccion titulo="Primeros mensajes enviados y respondidos cada día">
               <Barras
@@ -1691,7 +1692,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                   </section>
                 ))}
               </div>
-              <p className="pn-sub">Las tareas salen solas de tus datos: llamadas de la agenda, conversaciones de Ninjo que se quedaron sin respuesta, personas que dieron sus datos y no agendaron, y cobros pendientes. Se actualizan cada hora.</p>
+              <p className="pn-sub">Las tareas salen solas de tus datos: llamadas de la agenda, conversaciones de Instagram que se quedaron sin respuesta, personas que dieron sus datos y no agendaron, y cobros pendientes. Se actualizan cada hora.</p>
             </>
           );
         })()}
@@ -1763,7 +1764,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                                 <li className="is-info"><b>Lo que nos contó</b>
                                   {r.dice && <q className="pn-rec-cita">{r.dice}</q>}
                                   {(r.dolor || r.objetivo) && <span className="pn-rec-ninjo">{r.dolor && <>Problema: {r.dolor}. </>}{r.objetivo && <>Objetivo: {r.objetivo}.</>}</span>}
-                                  {r.resumen && <span className="pn-rec-ninjo">Resumen de Ninjo: {r.resumen}</span>}
+                                  {r.resumen && <span className="pn-rec-ninjo">Resumen (de cuando estaba Ninjo): {r.resumen}</span>}
                                 </li>
                               )}
                               <li className={r.respondio ? "is-si" : ""}><b>{r.respondio ? "Respondió" : "No ha respondido"}</b>{r.respondio && <> · {fechaHora(r.respondio)} ({durTxt(horasEntre(r.entrada, r.respondio))} después)</>}</li>
@@ -1783,7 +1784,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               </table>
             </div>
             {recFiltrados.length > recMas && <button type="button" className="pn-link" onClick={() => setRecMas(recMas + 300)}>Ver más ({int(recFiltrados.length - recMas)} restantes)</button>}
-            <p className="pn-sub">Solo aparecen las personas con conversación en Ninjo (bienvenida, mensaje a seguidora, historia, comentario o mensaje suyo); las seguidoras a las que nadie escribió no tienen recorrido. La compra se marca en la llamada o se detecta sola cuando el correo coincide con Hotmart o Stripe.</p>
+            <p className="pn-sub">Solo aparecen las personas con conversación por Instagram (bienvenida, mensaje a seguidora, historia, comentario o mensaje suyo); las seguidoras a las que nadie escribió no tienen recorrido. La compra se marca en la llamada o se detecta sola cuando el correo coincide con Hotmart o Stripe.</p>
           </Seccion>
         )}
 
@@ -1953,9 +1954,9 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                   </table>
                 </div>
               </Seccion>
-              <Seccion titulo="Cómo se mide cada columna" sub="Todo sale solo de Meta, Instagram, Ninjo, GoHighLevel, Hotmart, Stripe y tus ventas manuales. Lo único manual es marcar en la agenda si vino, si compró y el motivo.">
+              <Seccion titulo="Cómo se mide cada columna" sub="Todo sale solo de Meta, Instagram, GoHighLevel, Hotmart, Stripe y tus ventas manuales. Lo único manual es marcar en la agenda si vino, si compró y el motivo.">
                 <dl className="pn-kpi-def">{COLUMNAS_KPI.map((c) => <div key={c.titulo}><dt>{c.titulo}</dt><dd>{c.ayuda}</dd></div>)}</dl>
-                <p className="pn-sub">Instagram solo deja descargar los seguidores de los últimos 30 días: lo anterior está desde que el panel empezó a guardarlos. Conversaciones y ofertas se cuentan desde la última sincronización completa del histórico de Ninjo (un año).</p>
+                <p className="pn-sub">Instagram solo deja descargar los seguidores de los últimos 30 días: lo anterior está desde que el panel empezó a guardarlos. Conversaciones, ofertas y datos se leen de los mensajes de Instagram (desde finales de julio de 2026) y se actualizan cada hora.</p>
               </Seccion>
             </>
           );
@@ -2068,7 +2069,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
         {pestana === "estudio" && (
           <>
             {!estudio ? (
-              <Seccion titulo="Todavía no hay ningún estudio" sub="Cada noche Claude revisa los números del panel, lee las conversaciones de Ninjo donde más gente se pierde, estudia tu contenido, el de las cuentas del sector y tus anuncios, y deja aquí propuestas concretas para probar.">
+              <Seccion titulo="Todavía no hay ningún estudio" sub="Cada noche Claude revisa los números del panel, lee las conversaciones de Instagram donde más gente se pierde, estudia tu contenido, el de las cuentas del sector y tus anuncios, y deja aquí propuestas concretas para probar.">
                 <p className="pn-sub">El primero aparecerá mañana por la mañana.</p>
               </Seccion>
             ) : (
@@ -2790,13 +2791,13 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
 
         {pestana === "fuentes" && (
           <>
-            <Seccion titulo="Origen de las conversaciones del setter" sub={`Últimos ${ventanaOrigen} días. Si un anuncio de Meta trae conversaciones, sale aquí con su nombre.`}>
+            <Seccion titulo="Origen de las conversaciones del setter" sub={`${nombrePeriodo.charAt(0).toUpperCase() + nombrePeriodo.slice(1)}, según los mensajes de Instagram.`}>
               <div className="pn-perdidas">
                 {origenesPeriodo.length ? origenesPeriodo.map((o) => (
                   <div key={o.origen} className="pn-perd tono-neutro">
                     <span>{o.origen}</span>
                     <div className="pn-perd-barra"><div style={{ width: `${(100 * o.conversaciones) / maxOrigen}%` }} /></div>
-                    <b>{int(o.conversaciones)}</b><small>{int(o.agendas)} a la agenda</small>
+                    <b>{int(o.conversaciones)}</b><small>{int(o.responden)} responden ({pct(ratio(o.responden, o.conversaciones))})</small>
                   </div>
                 )) : <p className="pn-vacio">Sin datos todavía.</p>}
               </div>
