@@ -16,7 +16,7 @@ export default function CaminoClient() {
         <p aria-label="Método RTV"><span className="t">método</span><span className="b">RTV<i>.</i></span></p>
       </header>
       <div data-fcd="camino" style={{ minHeight: "80vh" }} />
-      <Script src="/fcd-camino.js" strategy="afterInteractive" onReady={() => window.FCDCamino?.mountAll()} />
+      <Script src="/fcd-camino.js?v=20261218" strategy="afterInteractive" onReady={() => window.FCDCamino?.mountAll()} />
       <footer className="er-footer">
         © {new Date().getFullYear()} Fit con Damián · fitcondamian.com
       </footer>

@@ -5,7 +5,7 @@
      <div data-fcd="camino"></div>
      <script src="https://fitcondamian.com/fcd-camino.js"></script>
 
-   Primer vídeo = VSL (Vimeo). Después, los testimonios (YouTube).
+   Primer vídeo = VSL (Vimeo). Después, el caso de Gema (YouTube).
    Cada vídeo se desbloquea al terminar el anterior (o al llegar al 85 %),
    y el tramo del camino que los une se ilumina. El avance se guarda en el
    navegador para que, si vuelve, siga donde lo dejó.
@@ -16,13 +16,11 @@
 
   var VIDEOS = [
     { tipo: "vimeo", id: "1251069815", titulo: "Cómo funciona el Método RTV", desc: "Empieza por aquí: te explico qué vamos a ver en la llamada y cómo trabajo con mis clientas." },
-    { tipo: "youtube", id: "wnaKW0mFnHw", titulo: "Su caso: así lo consiguió", desc: "Una clienta te cuenta cómo estaba al empezar y cómo está ahora." },
-    { tipo: "youtube", id: "hrVa6H6ankg", titulo: "Otra historia real", desc: "Otra clienta con una situación parecida a la tuya." },
-    { tipo: "youtube", id: "E8AU7yjUHGA", titulo: "El último caso antes de la llamada", desc: "Con este vídeo ya llegas preparada para aprovechar la sesión al máximo." }
+    { tipo: "youtube", id: "wnaKW0mFnHw", titulo: "El caso de Gema", desc: "Cómo pasó de estar cansada, sin sentirse atractiva y con dolores a su mejor versión." }
   ];
   var ORDINAL = ["Primer vídeo", "Segundo vídeo", "Tercer vídeo", "Cuarto vídeo", "Quinto vídeo", "Sexto vídeo"];
   var UMBRAL = 0.85;           // % visto para dar el vídeo por terminado
-  var CLAVE = "fcd_camino_v1";
+  var CLAVE = "fcd_camino_v2";
 
   function track(name, data) { try { if (typeof window.va === "function") window.va("event", { name: name, data: data }); } catch (e) {} }
   function leer() { try { return Math.max(0, Math.min(VIDEOS.length, parseInt(localStorage.getItem(CLAVE) || "0", 10) || 0)); } catch (e) { return 0; } }
@@ -110,7 +108,7 @@
     root.innerHTML =
       '<header class="hd"><span class="must"><i aria-hidden="true"></i>Importante ver</span>' +
       '<h1>Mira estos vídeos <span class="pill">antes de la llamada</span></h1>' +
-      '<p class="sub">Así llegas a nuestra sesión sabiendo cómo trabajo y lo que han conseguido otras mujeres como tú. Cada vídeo desbloquea el siguiente.</p>' +
+      '<p class="sub">Así llegas a nuestra sesión sabiendo cómo trabajo y lo que ha conseguido Gema, una mujer como tú. El primer vídeo desbloquea el segundo.</p>' +
       '<div class="prog" aria-live="polite"><div class="t"><span>Tu progreso</span><span class="cnt"></span></div><div class="bar"><i></i></div></div></header>' +
       '<div class="path">' + VIDEOS.map(function (v, i) {
         var fr = v.tipo === "vimeo"
