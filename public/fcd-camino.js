@@ -5,7 +5,8 @@
      <div data-fcd="camino"></div>
      <script src="https://fitcondamian.com/fcd-camino.js"></script>
 
-   Primer vídeo = VSL (Vimeo). Después, el caso de Gema (YouTube).
+   Dos vídeos numerados (1: VSL en Vimeo, 2: caso de Gema en YouTube),
+   los dos abiertos desde el principio, unidos por un camino iluminado.
    Cada vídeo se desbloquea al terminar el anterior (o al llegar al 85 %),
    y el tramo del camino que los une se ilumina. El avance se guarda en el
    navegador para que, si vuelve, siga donde lo dejó.
@@ -18,13 +19,10 @@
     { tipo: "vimeo", id: "1251069815", titulo: "Cómo funciona el Método RTV", desc: "Empieza por aquí: te explico qué vamos a ver en la llamada y cómo trabajo con mis clientas." },
     { tipo: "youtube", id: "wnaKW0mFnHw", titulo: "El caso de Gema", desc: "Cómo pasó de estar cansada, sin sentirse atractiva y con dolores a su mejor versión." }
   ];
-  var ORDINAL = ["Primer vídeo", "Segundo vídeo", "Tercer vídeo", "Cuarto vídeo", "Quinto vídeo", "Sexto vídeo"];
   var UMBRAL = 0.85;           // % visto para dar el vídeo por terminado
   var CLAVE = "fcd_camino_v2";
 
   function track(name, data) { try { if (typeof window.va === "function") window.va("event", { name: name, data: data }); } catch (e) {} }
-  function leer() { try { return Math.max(0, Math.min(VIDEOS.length, parseInt(localStorage.getItem(CLAVE) || "0", 10) || 0)); } catch (e) { return 0; } }
-  function escribir(n) { try { localStorage.setItem(CLAVE, String(n)); } catch (e) {} }
   function cargarScript(src) {
     return new Promise(function (ok, ko) {
       if (document.querySelector('script[src="' + src + '"]')) { ok(); return; }
@@ -48,10 +46,6 @@
     ".fcdc .pill{display:inline-block;font-style:italic;background:var(--rosa);padding:0 .26em .05em;border-radius:.3em;box-shadow:0 4px 0 var(--ink)}",
     ".fcdc .sub{color:var(--mu);font-size:16px;line-height:1.55;margin:14px auto 0;max-width:430px;text-wrap:balance}",
     /* progreso */
-    ".fcdc .prog{margin:24px auto 0;max-width:430px;background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:14px 16px}",
-    ".fcdc .prog .t{display:flex;justify-content:space-between;font-size:13px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin-bottom:9px}",
-    ".fcdc .prog .bar{height:10px;border-radius:99px;background:rgba(52,51,55,.1);overflow:hidden}",
-    ".fcdc .prog .bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ink);transition:width .9s ease}",
     /* camino */
     ".fcdc .path{margin-top:34px}",
     ".fcdc .st{position:relative;display:grid;grid-template-columns:40px 1fr;gap:14px;padding-bottom:34px}",
@@ -62,6 +56,8 @@
     ".fcdc .st:last-child .ln{display:none}",
     ".fcdc .ln i{display:block;width:100%;height:0;background:var(--ink);border-radius:4px;transition:height 1.4s ease;box-shadow:0 0 12px var(--rosa)}",
     ".fcdc .st.done .ln i{height:100%}",
+    ".fcdc .st.open .ln i{height:100%}",
+    ".fcdc .st .body .fr{margin-top:0}",
     ".fcdc .st.open .node{background:var(--rosa);color:var(--ink);border-color:var(--ink);box-shadow:0 0 0 6px rgba(255,207,253,.6);animation:fcdc-glow 1.8s ease-in-out infinite}",
     "@keyframes fcdc-glow{50%{box-shadow:0 0 0 11px rgba(255,207,253,.35)}}",
     ".fcdc .st.done .node{background:var(--ink);color:var(--rosa);border-color:var(--ink);animation:none;box-shadow:0 0 0 4px var(--rosa)}",
@@ -80,18 +76,7 @@
     ".fcdc .lk b{font-size:15px}",
     ".fcdc .lk span{font-size:13px;opacity:.85}",
     ".fcdc .lk button{margin-top:4px;background:none;border:0;color:var(--rosa);font:inherit;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px}",
-    ".fcdc .est{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13.5px;font-weight:700;color:var(--mu)}",
-    ".fcdc .st.done .est{color:var(--ink)}",
-    ".fcdc .est .mk{flex:0 0 auto;width:18px;height:18px;border-radius:50%;border:2px solid currentColor;display:flex;align-items:center;justify-content:center;font-size:10px}",
-    ".fcdc .st.done .est .mk{background:var(--ink);color:var(--rosa);border-color:var(--ink)}",
     /* final */
-    ".fcdc .fin{margin-top:38px;text-align:center;border-radius:22px;padding:26px 20px;background:var(--card);border:1px dashed rgba(52,51,55,.3);transition:all .6s}",
-    ".fcdc .fin .ic{width:56px;height:56px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;background:#ECE5C3}",
-    ".fcdc .fin h3{font-family:" + SERIF + ";font-weight:400;font-size:clamp(25px,7vw,31px);line-height:1.15}",
-    ".fcdc .fin p{color:var(--mu);font-size:15px;margin-top:8px}",
-    ".fcdc .fin.on{background:var(--ink);border:2px solid var(--ink);color:var(--beige);box-shadow:0 8px 0 var(--rosa)}",
-    ".fcdc .fin.on .ic{background:var(--rosa)}",
-    ".fcdc .fin.on p{color:rgba(255,247,210,.85)}",
     ".fcdc button:focus-visible{outline:3px solid var(--rosa);outline-offset:3px}",
     "@media (prefers-reduced-motion:reduce){.fcdc *{animation:none!important;transition:none!important}}"
   ].join("\n");
@@ -102,59 +87,28 @@
   }
 
   function montar(root) {
-    var hechos = leer();
     var n = VIDEOS.length;
     root.classList.add("fcdc");
     root.innerHTML =
       '<header class="hd"><span class="must"><i aria-hidden="true"></i>Importante ver</span>' +
-      '<h1>Mira estos vídeos <span class="pill">antes de la llamada</span></h1>' +
-      '<p class="sub">Así llegas a nuestra sesión sabiendo cómo trabajo y lo que ha conseguido Gema, una mujer como tú. El primer vídeo desbloquea el segundo.</p>' +
-      '<div class="prog" aria-live="polite"><div class="t"><span>Tu progreso</span><span class="cnt"></span></div><div class="bar"><i></i></div></div></header>' +
+      '<h1>Mira estos vídeos <span class="pill">antes de la llamada</span></h1></header>' +
       '<div class="path">' + VIDEOS.map(function (v, i) {
         var fr = v.tipo === "vimeo"
-          ? '<iframe src="https://player.vimeo.com/video/' + v.id + '?autopause=0&title=0&byline=0&portrait=0&badge=0&color=FFCFFD" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" title="' + v.titulo + '"></iframe>'
+          ? '<iframe src="https://player.vimeo.com/video/' + v.id + '?autopause=0&title=0&byline=0&portrait=0&badge=0&color=FFCFFD" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" title="Vídeo ' + (i + 1) + '"></iframe>'
           : '<div class="yt" id="fcdc-yt-' + i + '"></div>';
-        return '<section class="st" data-i="' + i + '">' +
+        return '<section class="st open" data-i="' + i + '" aria-label="Vídeo ' + (i + 1) + '">' +
           '<div class="rail"><span class="node" aria-hidden="true">' + (i + 1) + '</span><span class="ln" aria-hidden="true"><i></i></span></div>' +
-          '<div class="body"><span class="eb">' + (ORDINAL[i] || (i + 1) + "º vídeo") + "</span><h2>" + v.titulo + '</h2><p class="desc">' + v.desc + "</p>" +
-          '<div class="fr">' + fr + '<div class="lk"><b>🔒 Se desbloquea al terminar el vídeo anterior</b><span>Míralo hasta el final y este se activa solo.</span><button type="button" data-abrir="' + i + '">Desbloquear ahora</button></div></div>' +
-          '<p class="est"><span class="mk" aria-hidden="true">✓</span><span class="et"></span></p></div></section>';
-      }).join("") + "</div>" +
-      '<section class="fin"><div class="ic" aria-hidden="true">🎉</div><h3>Ya estás lista para la llamada</h3><p>Cuando termines los ' + n + ' vídeos, nos vemos en la sesión. ¡Hasta pronto!</p></section>';
+          '<div class="body"><div class="fr">' + fr + "</div></div></section>";
+      }).join("") + "</div>";
 
     var steps = root.querySelectorAll(".st");
-    function pintar() {
-      steps.forEach(function (s, i) {
-        s.classList.toggle("done", i < hechos);
-        s.classList.toggle("open", i === hechos);
-        s.classList.toggle("lock", i > hechos);
-        s.querySelector(".et").textContent = i < hechos ? "Visto" : i === hechos ? "Te toca este: míralo hasta el final" : "Bloqueado";
-        var b = s.querySelector(".body"); if (b) b.setAttribute("aria-disabled", String(i > hechos));
-      });
-      root.querySelector(".cnt").textContent = hechos + " de " + n + " vistos";
-      root.querySelector(".prog .bar i").style.width = (hechos / n * 100) + "%";
-      var fin = root.querySelector(".fin");
-      fin.classList.toggle("on", hechos >= n);
-      fin.querySelector("p").textContent = hechos >= n
-        ? "Has visto los " + n + " vídeos. Nos vemos en la llamada: ¡hasta pronto!"
-        : "Cuando termines los " + n + " vídeos, ya llegas preparada a nuestra sesión.";
-    }
+    var vistos = {};
+    // Solo medición: los dos vídeos están siempre abiertos.
     function completar(i) {
-      if (i < hechos) return;
-      hechos = Math.min(n, i + 1);
-      escribir(hechos);
-      track("camino_video_visto", { video: i + 1 });
-      pintar();
-      var sig = steps[hechos];
-      if (sig) setTimeout(function () { sig.scrollIntoView({ behavior: "smooth", block: "center" }); }, 900);
+      if (vistos[i]) return;
+      vistos[i] = 1;
+      track("camino_video_visto", { video: i + 1, de: n });
     }
-    root.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-abrir]");
-      if (!b) return;
-      var i = parseInt(b.getAttribute("data-abrir"), 10);
-      if (i > hechos) { hechos = i; escribir(hechos); pintar(); track("camino_desbloqueo_manual", { video: i + 1 }); }
-    });
-    pintar();
 
     // Vimeo: progreso con su API.
     VIDEOS.forEach(function (v, i) {
