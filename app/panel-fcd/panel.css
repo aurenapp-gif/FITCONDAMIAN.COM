@@ -283,6 +283,7 @@
 .pn-sem-vacio { color: var(--pn-muted); font-size: 12px; margin: 0; }
 .pn-cita { border: 1px solid var(--pn-line); border-left-width: 4px; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; background: #fff; }
 .pn-cita.tono-ok { border-left-color: #2f8f5b; } .pn-cita.tono-warn { border-left-color: #d9a441; } .pn-cita.tono-bad { border-left-color: #d06a4f; } .pn-cita.tono-neutro { border-left-color: #b9b2a3; }
+.pn-cita.is-bloqueo { border-left-color: #6d6a73; background: repeating-linear-gradient(135deg, #f6f4ef, #f6f4ef 6px, #efece5 6px, #efece5 12px); }
 .pn-cita.is-cancelada { opacity: .55; } .pn-cita.is-cancelada .pn-cita-nombre { text-decoration: line-through; }
 .pn-cita-top { display: flex; justify-content: space-between; align-items: center; gap: 4px 6px; flex-wrap: wrap; }
 .pn-cita-top .pn-pill { font-size: 10px; padding: 2px 6px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

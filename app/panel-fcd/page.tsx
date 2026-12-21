@@ -11,7 +11,7 @@ import PanelClient, { type Datos } from "./PanelClient";
 // Datos que necesita cada área "para rellenar" (las de datos del negocio cargan todo).
 const DATOS_AREA: Record<string, string[]> = {
   ofertas: ["ofertas", "clientas"],
-  agenda: ["agendas", "resultados"],
+  agenda: ["agendas", "resultados", "bloqueos"],
   ventas: ["agendas", "resultados", "ventas", "ventasManuales", "valoresVenta", "comisiones", "ventasExcluidas"],
 };
 
@@ -39,7 +39,7 @@ export default async function Panel() {
       await Promise.race([ejecutar("apertura", false).catch(() => null), new Promise((r) => setTimeout(r, 12000))]);
     }
   }
-  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas] = await Promise.all([
+  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas, bloqueos] = await Promise.all([
     L<Datos["embudo"]>("embudo", "embudo", {}),
     L<Datos["contenido"]>("contenido", "contenido", {}),
     L<Datos["seguidores"]>("seguidores", "seguidores", {}),
@@ -67,6 +67,7 @@ export default async function Panel() {
     L<Datos["historias"]>("historias", "historias", {}),
     L<Datos["ofertas"]>("ofertas", "ofertas", {}),
     L<Datos["clientas"]>("clientas", "clientas", { activas: [] }),
+    L<NonNullable<Datos["bloqueos"]>>("bloqueos", "bloqueos", []),
   ]);
   // Los anuncios de hace más de 120 días se agrupan por día y campaña para no cargar el navegador con miles de filas.
   if (anuncios?.filas?.length) {
@@ -86,7 +87,7 @@ export default async function Panel() {
     <PanelClient
       almacen={listo}
       conexiones={{ ninjo: conNinjo, ultimoError: !esEquipo && ultimo && !ultimo.ok ? ultimo.error || "error" : null, meta: metaListo(), stripe: stripeListo(), hotmart: hotmartListo() }}
-      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas }}
+      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas, bloqueos }}
       usuario={esEquipo ? { rol: "equipo", nombre: sesion.nombre || sesion.email, email: sesion.email, areas } : { rol: "duena", nombre: "Admin", email: "", areas }}
     />
   );

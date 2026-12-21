@@ -10,13 +10,13 @@ const BASE = "https://services.leadconnectorhq.com";
 const LOCATION = () => process.env.GHL_LOCATION_ID || "qQYjI95ee3x7LqmVxF6v";
 export const ghlListo = () => Boolean(process.env.GHL_TOKEN);
 
-async function ghl<T>(ruta: string, query: Record<string, string> = {}, envio?: { metodo: "PUT" | "POST"; cuerpo: unknown }): Promise<T> {
+async function ghl<T>(ruta: string, query: Record<string, string> = {}, envio?: { metodo: "PUT" | "POST" | "DELETE"; cuerpo?: unknown }): Promise<T> {
   const url = new URL(ruta, BASE);
   Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
   const r = await fetch(url, {
     method: envio?.metodo || "GET",
-    headers: { Authorization: `Bearer ${process.env.GHL_TOKEN}`, Version: "2021-04-15", Accept: "application/json", ...(envio ? { "Content-Type": "application/json" } : {}) },
-    body: envio ? JSON.stringify(envio.cuerpo) : undefined,
+    headers: { Authorization: `Bearer ${process.env.GHL_TOKEN}`, Version: "2021-04-15", Accept: "application/json", ...(envio?.cuerpo !== undefined ? { "Content-Type": "application/json" } : {}) },
+    body: envio?.cuerpo !== undefined ? JSON.stringify(envio.cuerpo) : undefined,
     cache: "no-store",
   });
   const j = (await r.json().catch(() => ({}))) as T & { message?: string | string[] };
@@ -71,8 +71,11 @@ export async function syncGHL(): Promise<Record<string, unknown>> {
   const eventos: (Evento & { cal: string })[] = [];
   await enParalelo(calendars, 3, async (c) => {
     const r = await ghl<{ events?: Evento[] }>("/calendars/events", { locationId: loc, calendarId: c.id, startTime: desde, endTime: hasta });
-    (r.events || []).filter((e) => !e.deleted).forEach((e) => eventos.push({ ...e, cal: c.name }));
+    // Los bloqueos de hora no tienen persona: van aparte (blob "bloqueos").
+    (r.events || []).filter((e) => !e.deleted && e.contactId).forEach((e) => eventos.push({ ...e, cal: c.name }));
   });
+  let bloqueos: number | string = 0;
+  try { bloqueos = await syncBloqueos(calendars); } catch (e) { bloqueos = String(e).slice(0, 120); }
   // Datos de contacto (nombre, correo, teléfono), guardados para no repetir lecturas.
   const contactos = await leer<Record<string, Contacto>>("ghl_contactos", {});
   const faltan = Array.from(new Set(eventos.map((e) => e.contactId).filter((id): id is string => Boolean(id) && !contactos[id as string])));
@@ -100,7 +103,7 @@ export async function syncGHL(): Promise<Record<string, unknown>> {
   }
   guardadas.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   await guardar("agendas", guardadas); await marcarSync("agendas"); await marcarSync("ghl");
-  return { calendarios: calendars.length, eventos: eventos.length, nuevas, actualizadas, total: guardadas.length };
+  return { calendarios: calendars.length, eventos: eventos.length, nuevas, actualizadas, total: guardadas.length, bloqueos };
 }
 
 // ----- Cambios desde el panel -----
@@ -218,4 +221,52 @@ export async function permisosGHL(): Promise<Record<string, string>> {
     editarCitas: await probar("/calendars/events/appointments/permiso-prueba-inexistente", "PUT", { appointmentStatus: "confirmed" }),
     editarContactos: await probar("/contacts/upsert", "POST", { locationId: LOCATION(), email: "no-es-un-correo" }),
   };
+}
+
+// ----- Horas bloqueadas -----
+// Un bloqueo de GoHighLevel ocupa la hora en el calendario (nadie puede reservarla) sin crear ninguna persona.
+export type Bloqueo = { id: string; inicio: string; fin: string; titulo: string; calendario: string; origen: "panel" | "ghl"; creado?: string };
+type EventoBloqueo = { id: string; title?: string; startTime?: string; endTime?: string; calendarId?: string; deleted?: boolean };
+
+async function syncBloqueos(calendars: { id: string; name: string }[]): Promise<number> {
+  const desde = String(Date.now() - 30 * 864e5), hasta = String(Date.now() + 120 * 864e5);
+  const vistos = new Map<string, Bloqueo>();
+  for (const c of calendars) {
+    const r = await ghl<{ events?: EventoBloqueo[] }>("/calendars/blocked-slots", { locationId: LOCATION(), calendarId: c.id, startTime: desde, endTime: hasta });
+    (r.events || []).filter((e) => !e.deleted && e.startTime).forEach((e) => vistos.set(e.id, {
+      id: e.id, inicio: horaMadrid(e.startTime), fin: horaMadrid(e.endTime || e.startTime), titulo: String(e.title || "").trim(), calendario: c.name, origen: "ghl" }));
+  }
+  const previos = await leer<Bloqueo[]>("bloqueos", []);
+  // Se conserva quién lo creó (panel) y se quitan los que ya no están en GoHighLevel.
+  const lista = Array.from(vistos.values()).map((b) => { const p = previos.find((x) => x.id === b.id); return p ? { ...b, origen: p.origen, creado: p.creado } : b; });
+  lista.sort((a, b) => a.inicio.localeCompare(b.inicio));
+  await guardar("bloqueos", lista);
+  return lista.length;
+}
+
+export async function bloquearGHL(n: { calendario: string; inicio: string; fin?: string; titulo: string }): Promise<Bloqueo> {
+  const titulo = String(n.titulo || "").trim().slice(0, 80) || "Hora bloqueada";
+  const inicio = deHoraMadrid(n.inicio);
+  if (inicio === null) throw Object.assign(new Error("Fecha u hora no válida."), { status: 400 });
+  if (inicio < Date.now() - 5 * 60000) throw Object.assign(new Error("Esa hora ya ha pasado."), { status: 400 });
+  const cal = (await calendariosGHL()).find((c) => c.id === n.calendario);
+  if (!cal) throw Object.assign(new Error("Elige un calendario."), { status: 400 });
+  const fin = n.fin ? deHoraMadrid(n.fin) : inicio + cal.minutos * 60000;
+  if (fin === null || fin <= inicio || fin - inicio > 12 * 3600000) throw Object.assign(new Error("La hora de fin no es válida."), { status: 400 });
+  const r = await ghl<{ id?: string; event?: { id?: string } }>("/calendars/events/block-slots", {}, { metodo: "POST", cuerpo: {
+    locationId: LOCATION(), calendarId: cal.id, startTime: horaMadrid(inicio), endTime: horaMadrid(fin), title: titulo,
+  } });
+  const id = r.id || r.event?.id;
+  if (!id) throw new Error("GoHighLevel no ha devuelto el bloqueo.");
+  const b: Bloqueo = { id, inicio: horaMadrid(inicio), fin: horaMadrid(fin), titulo, calendario: cal.nombre, origen: "panel", creado: horaMadrid(Date.now()) };
+  const lista = (await leer<Bloqueo[]>("bloqueos", [])).filter((x) => x.id !== id);
+  lista.push(b); lista.sort((a, c) => a.inicio.localeCompare(c.inicio));
+  await guardar("bloqueos", lista);
+  return b;
+}
+
+export async function quitarBloqueoGHL(id: string): Promise<void> {
+  if (!/^[A-Za-z0-9]{8,64}$/.test(id)) throw Object.assign(new Error("Bloqueo no válido."), { status: 400 });
+  await ghl(`/calendars/events/${encodeURIComponent(id)}`, {}, { metodo: "DELETE" });
+  await guardar("bloqueos", (await leer<Bloqueo[]>("bloqueos", [])).filter((x) => x.id !== id));
 }

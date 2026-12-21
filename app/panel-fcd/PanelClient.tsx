@@ -8,6 +8,7 @@ type Origen = "bienvenida" | "saludo" | "historia" | "leadmagnet" | "comentario"
 type DetPerdida = { estado: Record<string, number>; turnos: Record<string, number>; cat: Record<string, number>; ej: Record<string, string[]> };
 type PerdidasDia = { p1_franja: Record<string, number>; p1_perdidas_franja: Record<string, number>; p1_seguimiento: number; p1_sin_seguimiento: number; p2: DetPerdida; p3: DetPerdida; sin_contestar: { u: string; c: string; ult: string; h: number }[]; datos: { u: string; c: string }[] };
 type DiaEmbudo = { fecha: string; ids?: Partial<Record<Origen, string[]>>; pd?: Partial<Record<Origen, PerdidasDia>> } & Record<string, unknown>;
+type Bloqueo = { id: string; inicio: string; fin: string; titulo: string; calendario: string; origen: string };
 type Agenda = { id: string; contacto: string; fecha: string; reservada: string; estado: string; nombre: string; instagram: string; telefono: string; setter: string; email?: string; ghl?: string };
 // Citas que se pueden cambiar en GoHighLevel desde el panel (las antiguas de Ninjo, no).
 const enGHL = (a: Agenda) => Boolean(a.ghl) || /^[A-Za-z0-9]{12,40}$/.test(a.id);
@@ -70,6 +71,7 @@ export type Datos = {
   historias: Record<string, HistoriaIG>;
   ofertas: Record<string, Oferta>;
   clientas: { activas: string[]; actualizado?: string; autor?: string };
+  bloqueos?: Bloqueo[];
 };
 type HistoriaIG = { id: string; fecha: string; tipo: string; enlace?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number>; img?: boolean; leida: string; lecturas: number };
 // Temas de contenido (los mismos que usa el servidor para clasificar lo que dice cada persona).
@@ -915,6 +917,52 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       setFormCita(null);
     } catch (err) { setErrCita(`No se ha podido agendar: ${err instanceof Error ? err.message : "error"}`); }
     finally { setGuardandoCita(false); }
+  }
+
+  // Horas bloqueadas en GoHighLevel (nadie puede reservarlas).
+  const [bloqueos, setBloqueos] = useState<Bloqueo[]>(datosIniciales.bloqueos || []);
+  const bloqueoVacio = { calendario: "", dia: hoy, desde: "", hasta: "", titulo: "" };
+  const [formBloqueo, setFormBloqueo] = useState<typeof bloqueoVacio | null>(null);
+  const [guardandoBloqueo, setGuardandoBloqueo] = useState(false);
+  const [errBloqueo, setErrBloqueo] = useState("");
+  async function abrirBloqueo() {
+    setErrBloqueo(""); setOkCita(""); setFormCita(null);
+    setFormBloqueo((f) => f || { ...bloqueoVacio });
+    try {
+      const r = await fetch("/api/panel/cita"); const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Error");
+      setCalendariosGhl(j.calendarios || []);
+      setFormBloqueo((f) => (f && !f.calendario && j.calendarios?.[0] ? { ...f, calendario: j.calendarios[0].id } : f));
+    } catch (err) { setErrBloqueo(`No se pueden leer los calendarios: ${err instanceof Error ? err.message : "error"}`); }
+  }
+  async function guardarBloqueo(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!formBloqueo) return;
+    if (!formBloqueo.desde) { setErrBloqueo("Pon la hora de inicio."); return; }
+    if (formBloqueo.hasta && formBloqueo.hasta <= formBloqueo.desde) { setErrBloqueo("La hora de fin tiene que ser después del inicio."); return; }
+    setGuardandoBloqueo(true); setErrBloqueo("");
+    try {
+      const r = await fetch("/api/panel/cita", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        accion: "bloquear", calendario: formBloqueo.calendario, inicio: `${formBloqueo.dia}T${formBloqueo.desde}`, fin: formBloqueo.hasta ? `${formBloqueo.dia}T${formBloqueo.hasta}` : undefined, titulo: formBloqueo.titulo }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Error");
+      setBloqueos((b) => [...b.filter((x) => x.id !== j.bloqueo.id), j.bloqueo]);
+      setOkCita(`Bloqueada: ${fechaHora(j.bloqueo.inicio)} – ${String(j.bloqueo.fin).slice(11, 16)} (${j.bloqueo.titulo}). Ya está en GoHighLevel.`);
+      setSemana(Math.round((new Date(`${lunesDe(formBloqueo.dia)}T12:00:00Z`).getTime() - new Date(`${lunesDe(hoy)}T12:00:00Z`).getTime()) / (7 * 864e5)));
+      setFormBloqueo(null);
+    } catch (err) { setErrBloqueo(`No se ha podido bloquear: ${err instanceof Error ? err.message : "error"}`); }
+    finally { setGuardandoBloqueo(false); }
+  }
+  async function quitarBloqueo(b: Bloqueo) {
+    if (!window.confirm(`¿Quitar el bloqueo «${b.titulo}» del ${fechaHora(b.inicio)}?\n\nEsa hora vuelve a quedar libre en GoHighLevel.`)) return;
+    setCitaOcupada(b.id); setError("");
+    try {
+      const r = await fetch("/api/panel/cita", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "desbloquear", id: b.id }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Error");
+      setBloqueos((l) => l.filter((x) => x.id !== b.id));
+    } catch (err) { setError(`No se ha podido quitar el bloqueo: ${err instanceof Error ? err.message : "error"}`); }
+    finally { setCitaOcupada(""); }
   }
 
   const cancelarCita = (l: Agenda) => {
@@ -1973,8 +2021,26 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               <div><b>{semana === 0 ? "Esta semana" : semana === 1 ? "La semana que viene" : semana === -1 ? "La semana pasada" : `Semana del ${dia(lunes)}`}</b><small>{dia(lunes)} – {dia(sumarDias(lunes, 6))}</small></div>
               <button type="button" className="pn-btn pn-btn-sec" onClick={() => setSemana((x) => x + 1)} aria-label="Semana siguiente">→</button>
               {semana !== 0 && <button type="button" className="pn-link" onClick={() => setSemana(0)}>Volver a esta semana</button>}
-              <button type="button" className="pn-btn pn-agendar-btn" onClick={() => (formCita ? setFormCita(null) : abrirAgendar())} aria-expanded={Boolean(formCita)}>{formCita ? "Cerrar" : "+ Agendar llamada"}</button>
+              <button type="button" className="pn-btn pn-agendar-btn" onClick={() => (formCita ? setFormCita(null) : (setFormBloqueo(null), abrirAgendar()))} aria-expanded={Boolean(formCita)}>{formCita ? "Cerrar" : "+ Agendar llamada"}</button>
+              <button type="button" className="pn-btn pn-btn-sec" onClick={() => (formBloqueo ? setFormBloqueo(null) : abrirBloqueo())} aria-expanded={Boolean(formBloqueo)}>{formBloqueo ? "Cerrar" : "Bloquear hora"}</button>
             </div>
+            {formBloqueo && (
+              <form className="pn-form pn-agendar" onSubmit={guardarBloqueo}>
+                <label>Calendario
+                  <select required value={formBloqueo.calendario} onChange={(ev) => setFormBloqueo({ ...formBloqueo, calendario: ev.target.value })}>
+                    {!calendariosGhl.length && <option value="">Cargando…</option>}
+                    {calendariosGhl.map((c) => <option key={c.id} value={c.id}>{c.nombre} · {c.minutos} min</option>)}
+                  </select>
+                </label>
+                <label>Día<input type="date" required min={hoy} value={formBloqueo.dia} onChange={(ev) => setFormBloqueo({ ...formBloqueo, dia: ev.target.value })} /></label>
+                <label>Desde<input type="time" required step={300} value={formBloqueo.desde} onChange={(ev) => setFormBloqueo({ ...formBloqueo, desde: ev.target.value })} /></label>
+                <label>Hasta (opcional)<input type="time" step={300} value={formBloqueo.hasta} onChange={(ev) => setFormBloqueo({ ...formBloqueo, hasta: ev.target.value })} /></label>
+                <label className="pn-form-ancho">Nota (qué es)<input type="text" autoComplete="off" placeholder="Ej.: Amanda, médico, grabación…" value={formBloqueo.titulo} onChange={(ev) => setFormBloqueo({ ...formBloqueo, titulo: ev.target.value })} /></label>
+                <p className="pn-sub pn-form-ancho">La hora queda ocupada en GoHighLevel y nadie puede reservarla. No crea ninguna ficha ni envía avisos. Sin «Hasta», dura lo mismo que una llamada.</p>
+                {errBloqueo && <p className="pn-err pn-form-ancho" role="alert">{errBloqueo}</p>}
+                <div className="pn-form-ancho"><button type="submit" className="pn-btn" disabled={guardandoBloqueo || !formBloqueo.calendario}>{guardandoBloqueo ? "Bloqueando…" : "Bloquear hora"}</button></div>
+              </form>
+            )}
             {okCita && <p className="pn-ok" role="status">{okCita}</p>}
             {formCita && (
               <form className="pn-form pn-agendar" onSubmit={guardarCita}>
@@ -2013,10 +2079,23 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
             <div className="pn-sem">
               {diasSemana.map((d, i) => {
                 const delDia = agendaSemana.filter((l) => String(l.fecha).slice(0, 10) === d);
+                const bloqDia = bloqueos.filter((b) => String(b.inicio).slice(0, 10) === d);
+                const elementos = [...bloqDia.map((b) => ({ t: String(b.inicio), b, l: null as (typeof delDia)[number] | null })), ...delDia.map((l) => ({ t: String(l.fecha), b: null as Bloqueo | null, l }))]
+                  .sort((x, y) => x.t.localeCompare(y.t));
                 return (
                   <section key={d} className={`pn-sem-dia${d === hoy ? " is-hoy" : ""}${d < hoy ? " is-pasado" : ""}`} aria-label={`${DIAS_SEM[i]} ${dia(d)}`}>
                     <header><b>{DIAS_SEM[i]}</b><span>{dia(d)}</span>{d === hoy && <span className="pn-vivo">hoy</span>}</header>
-                    {delDia.length ? delDia.map((l) => {
+                    {elementos.length ? elementos.map(({ b, l }) => {
+                      if (b) return (
+                        <article key={b.id} className="pn-cita is-bloqueo">
+                          <div className="pn-cita-top"><span className="pn-cita-hora">{String(b.inicio).slice(11, 16)}–{String(b.fin).slice(11, 16)}</span><span className="pn-pill tono-neutro">Bloqueada</span></div>
+                          <b className="pn-cita-nombre">{b.titulo || "Hora bloqueada"}</b>
+                          {new Date(b.fin).getTime() > Date.now() && (
+                            <div className="pn-cita-acciones"><button type="button" className="pn-cita-btn" disabled={citaOcupada === b.id} onClick={() => quitarBloqueo(b)}>{citaOcupada === b.id ? "…" : "Quitar bloqueo"}</button></div>
+                          )}
+                        </article>
+                      );
+                      if (!l) return null;
                       const [txt, tono] = estadoLlamada(l);
                       return (
                         <article key={l.id} className={`pn-cita tono-${tono}${l.cancelada ? " is-cancelada" : ""}`}>
@@ -2066,7 +2145,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 );
               })}
             </div>
-            <p className="pn-sub">Llamadas del calendario de GoHighLevel (se actualiza cada hora). Cancelar, reprogramar y «¿Vino?» se guardan también en GoHighLevel. El importe se pone en «Llamadas y ventas».</p>
+            <p className="pn-sub">Llamadas y horas bloqueadas del calendario de GoHighLevel (se actualiza cada hora). Cancelar, reprogramar, bloquear y «¿Vino?» se guardan también en GoHighLevel. El importe se pone en «Llamadas y ventas».</p>
           </>
         )}
 

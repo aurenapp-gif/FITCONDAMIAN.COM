@@ -7,7 +7,7 @@ import { leer } from "../../../_panel/store";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
 import { atribucionVentas, diaMadrid, estudioAperturasMeta, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 import { guardarClientas, leerClientas } from "../../../_panel/clientas";
-import { agendarGHL, calendariosGHL, ghlListo, huecosGHL, permisosGHL, syncGHL } from "../../../_panel/ghl";
+import { agendarGHL, bloquearGHL, calendariosGHL, ghlListo, huecosGHL, permisosGHL, syncGHL } from "../../../_panel/ghl";
 
 // Diagnóstico (solo con CRON_SECRET): prueba parámetros de la búsqueda de conversaciones de Ninjo
 // y devuelve solo los recuentos, nunca las conversaciones.
@@ -154,6 +154,13 @@ export async function GET(req: Request) {
     try {
       const cal = q.calendario || (await calendariosGHL())[0]?.id || "";
       return NextResponse.json(await agendarGHL({ calendario: cal, inicio: q._agendar, nombre: q.nombre || "", email: q.email, telefono: q.telefono, instagram: q.instagram, fueraDeHueco: q.forzar === "1" }));
+    } catch (e) { return NextResponse.json({ error: String(e) }); }
+  }
+  if (q._bloquear && q.confirmar === "1") {
+    // Bloquea una hora en GoHighLevel (lo mismo que el botón del panel). Solo con confirmar=1.
+    try {
+      const cal = q.calendario || (await calendariosGHL())[0]?.id || "";
+      return NextResponse.json(await bloquearGHL({ calendario: cal, inicio: q._bloquear, fin: q.fin, titulo: q.titulo || "" }));
     } catch (e) { return NextResponse.json({ error: String(e) }); }
   }
   if (q._ghlpermisos) {
