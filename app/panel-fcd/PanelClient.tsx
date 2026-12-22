@@ -841,11 +841,8 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
     if (nuevo.vendido !== "si") nuevo.importe = null;
     setResultados((r) => ({ ...r, [id]: nuevo }));
     setError("");
-    // Si cambia «¿Vino?», también se marca en GoHighLevel (presentada / no presentada).
-    const ag = datos.agendas.find((a) => a.id === id);
-    if (ag && enGHL(ag) && cambios.asistio !== undefined && nuevo.asistio !== prev.asistio) {
-      accionCita(id, nuevo.asistio === "si" ? "asistio" : nuevo.asistio === "no" ? "novino" : "pendiente", undefined, "aviso");
-    }
+    // «¿Vino?» y «¿Compró?» se guardan solo en el panel. No se tocan en GoHighLevel: cualquier cambio de estado de la cita
+    // vuelve a lanzar sus automatizaciones (p. ej. el WhatsApp de «nos vemos el día…»).
     try {
       const r = await fetch("/api/panel/resultados", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...nuevo }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Error");
@@ -2145,7 +2142,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 );
               })}
             </div>
-            <p className="pn-sub">Llamadas y horas bloqueadas del calendario de GoHighLevel (se actualiza cada hora). Cancelar, reprogramar, bloquear y «¿Vino?» se guardan también en GoHighLevel. El importe se pone en «Llamadas y ventas».</p>
+            <p className="pn-sub">Llamadas y horas bloqueadas del calendario de GoHighLevel (se actualiza cada hora). Cancelar, reprogramar y bloquear se hacen también en GoHighLevel. «¿Vino?» y «¿Compró?» se guardan solo en el panel (así no se le vuelven a mandar avisos). El importe se pone en «Llamadas y ventas».</p>
           </>
         )}
 

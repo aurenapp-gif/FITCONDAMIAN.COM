@@ -6,7 +6,8 @@ import { soloVigente } from "../../../_panel/equipo";
 // Protegida por la sesión del panel (middleware).
 
 export const dynamic = "force-dynamic";
-const ACCIONES: AccionCita[] = ["cancelar", "asistio", "novino", "pendiente", "reprogramar"];
+// Asistencia (asistio/novino/pendiente) ya no se escribe en GoHighLevel: cambiar el estado de la cita relanza sus avisos.
+const ACCIONES: AccionCita[] = ["cancelar", "reprogramar"];
 
 function fallo(e: unknown) {
   const status = (e as { status?: number }).status;
