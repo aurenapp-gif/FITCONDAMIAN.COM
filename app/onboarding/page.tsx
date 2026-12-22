@@ -65,7 +65,7 @@ export default function OnboardingPage() {
           ¡Bienvenido! Vamos a dejarlo <span style={{ color: "#00AAFF" }}>todo listo</span>
         </h1>
         <p style={{ color: "#AAAAAA", fontSize: "15px", margin: "0 auto", maxWidth: "480px", lineHeight: 1.6 }}>
-          Mira el vídeo y completa los 3 pasos de abajo para activar todos tus accesos.
+          Completa los 3 pasos de abajo para activar todos tus accesos.
         </p>
       </div>
 

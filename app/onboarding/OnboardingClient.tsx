@@ -2,9 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-// Vídeo de bienvenida «Primeros pasos y revisión inicial» (Vimeo).
-const VIDEO_BIENVENIDA = "https://player.vimeo.com/video/1257329210?autopause=0&title=0&byline=0&portrait=0&badge=0";
-
 /* ────────────────────────────────────────────────────────────────
    EDITA AQUÍ los enlaces de cada paso cuando los tengas.
    (Deja "#" si todavía no tienes el enlace: el botón quedará
@@ -94,26 +91,6 @@ export default function OnboardingClient() {
               borderRadius: "99px",
               transition: "width 0.4s ease",
             }}
-          />
-        </div>
-      </div>
-
-      {/* VÍDEO DE BIENVENIDA */}
-      <div style={{ marginBottom: "40px" }}>
-        <div style={{ display: "flex", gap: "12px", alignItems: "center", marginBottom: "16px" }}>
-          <span style={{ fontSize: "22px" }}>👋</span>
-          <h2 style={{ fontWeight: 900, fontSize: "clamp(1.2rem, 4vw, 1.5rem)", margin: 0, lineHeight: 1.2 }}>
-            Empieza por aquí: mira este vídeo
-          </h2>
-        </div>
-        <div style={{ position: "relative", aspectRatio: "16 / 9", borderRadius: "16px", overflow: "hidden", background: "#000", border: "1px solid #1f1f1f" }}>
-          <iframe
-            src={VIDEO_BIENVENIDA}
-            title="Primeros pasos y revisión inicial"
-            allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />
         </div>
       </div>
