@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import VideoPlayer from "../_components/VideoPlayer";
+
+// Vídeo de bienvenida «Primeros pasos y revisión inicial» (Vimeo).
+const VIDEO_BIENVENIDA = "https://player.vimeo.com/video/1257329210?autopause=0&title=0&byline=0&portrait=0&badge=0";
 
 /* ────────────────────────────────────────────────────────────────
    EDITA AQUÍ los enlaces de cada paso cuando los tengas.
@@ -104,9 +106,15 @@ export default function OnboardingClient() {
             Empieza por aquí: mira este vídeo
           </h2>
         </div>
-        <div style={{ borderRadius: "16px", overflow: "hidden", background: "#000", border: "1px solid #1f1f1f" }}>
-          {/* Sustituye por tu vídeo de onboarding cuando lo tengas */}
-          <VideoPlayer src="/onboarding-bienvenida.mp4" poster="/onboarding-bienvenida-poster.jpg" />
+        <div style={{ position: "relative", aspectRatio: "16 / 9", borderRadius: "16px", overflow: "hidden", background: "#000", border: "1px solid #1f1f1f" }}>
+          <iframe
+            src={VIDEO_BIENVENIDA}
+            title="Primeros pasos y revisión inicial"
+            allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
+          />
         </div>
       </div>
 
