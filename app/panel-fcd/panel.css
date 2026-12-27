@@ -639,3 +639,20 @@
 .pn-of-tabla thead .pn-of-fija { background: inherit; z-index: 2; }
 .pn-of-nombre-txt { display: block; min-width: 150px; max-width: 200px; font-weight: 600; font-size: 13px; line-height: 1.25; }
 .pn-of-tabla th, .pn-of-tabla td { padding-left: 8px; padding-right: 8px; }
+
+/* Comparación de plantillas */
+.pn-plant td { vertical-align: top; }
+.pn-plant .pn-plant-texto { min-width: 260px; max-width: 460px; white-space: normal; font-size: 13px; line-height: 1.4; }
+.pn-plant .pn-plant-texto div { margin-top: 4px; }
+.pn-plant .pn-plant-sueltos td { opacity: .7; }
+.pn-plant-tarjetas { display: none; }
+@media (max-width: 760px) {
+  .pn-plant-wrap { display: none; }
+  .pn-plant-tarjetas { display: flex; flex-direction: column; gap: 10px; }
+  .pn-plant-tarjeta { border: 1px solid var(--pn-line); border-radius: 12px; padding: 10px 12px; background: #fff; font-size: 13px; }
+  .pn-plant-tarjeta p { margin: 6px 0 8px; line-height: 1.4; }
+  .pn-plant-tarjeta dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
+  .pn-plant-tarjeta dt { font-size: 11px; color: var(--pn-muted, #7a7570); }
+  .pn-plant-tarjeta dd { margin: 0; font-weight: 600; }
+  .pn-plant-tarjeta dd .pn-sub, .pn-plant-tarjeta dd .pn-pill { font-weight: 400; font-size: 11px; }
+}

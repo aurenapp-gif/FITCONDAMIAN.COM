@@ -72,6 +72,7 @@ export type Datos = {
   ofertas: Record<string, Oferta>;
   clientas: { activas: string[]; actualizado?: string; autor?: string };
   bloqueos?: Bloqueo[];
+  plantillas?: { plantillas: { id: string; tipo: string; texto: string; desde: string; hasta: string }[]; filas: { p: string; d: string; e: number; r: number; o: number; x: number; a: number; v: number }[]; calculado?: string } | null;
 };
 type HistoriaIG = { id: string; fecha: string; tipo: string; enlace?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number>; img?: boolean; leida: string; lecturas: number };
 // Temas de contenido (los mismos que usa el servidor para clasificar lo que dice cada persona).
@@ -675,6 +676,21 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
     const tot = filas.reduce((t, f) => ({ b_env: t.b_env + f.b_env, b_resp: t.b_resp + f.b_resp, s_env: t.s_env + f.s_env, s_resp: t.s_resp + f.s_resp, o_env: t.o_env + f.o_env, o_resp: t.o_resp + f.o_resp, manual: t.manual + (f.manual || 0) }), { b_env: 0, b_resp: 0, s_env: 0, s_resp: 0, o_env: 0, o_resp: 0, manual: 0 });
     return { filas, tot, n: filas.length };
   }, [diasEmbudo]);
+  // ----- Comparación de plantillas de apertura (por día de envío, dentro del periodo) -----
+  const comparaPlantillas = useMemo(() => {
+    const g = datos.plantillas;
+    if (!g) return [];
+    const tot = new Map<string, { e: number; r: number; o: number; x: number; a: number; v: number; primero: string; ultimo: string }>();
+    g.filas.forEach((f) => {
+      if (f.d < desde || f.d > tope) return;
+      const t = tot.get(f.p) || { e: 0, r: 0, o: 0, x: 0, a: 0, v: 0, primero: f.d, ultimo: f.d };
+      t.e += f.e; t.r += f.r; t.o += f.o; t.x += f.x; t.a += f.a; t.v += f.v;
+      if (f.d < t.primero) t.primero = f.d; if (f.d > t.ultimo) t.ultimo = f.d;
+      tot.set(f.p, t);
+    });
+    return g.plantillas.filter((p) => tot.has(p.id)).map((p) => ({ ...p, ...tot.get(p.id)! }))
+      .sort((a, b) => (a.id === "sueltos" ? 1 : b.id === "sueltos" ? -1 : b.e - a.e));
+  }, [datos.plantillas, desde, tope]);
   const aperturasEnviadas = aperturas.tot.b_env + aperturas.tot.s_env + aperturas.tot.o_env;
   const aperturasResp = aperturas.tot.b_resp + aperturas.tot.s_resp + aperturas.tot.o_resp;
   const tasaContestacion = ratio(aperturasResp, aperturasEnviadas);
@@ -1690,6 +1706,54 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                   </tbody>
                 </table>
               </div>
+            </Seccion>
+            <Seccion titulo="Qué plantilla funciona mejor" sub={`Cada fila es un primer mensaje que enviamos (con el nombre quitado), en las conversaciones que empezamos nosotros ${nombrePeriodo}. Los % son sobre los enviados. «Agendan» y «Compran» solo cuentan si su correo, teléfono o Instagram coincide con la llamada o la venta, así que se quedan cortos. Lo enviado en los últimos días aún no ha tenido tiempo de llegar a llamada.`}>
+              {comparaPlantillas.length ? (() => {
+                const pc = (a: number, b: number) => (b ? `${(Math.round((1000 * a) / b) / 10).toLocaleString("es-ES")}%` : "—");
+                const fiables = comparaPlantillas.filter((p) => p.id !== "sueltos" && p.e >= 50);
+                const mejor = (k: "r" | "o" | "a") => (fiables.length > 1 ? fiables.reduce((m, p) => (p[k] / p.e > m[k] / m.e ? p : m)).id : "");
+                const mejores = { r: mejor("r"), o: mejor("o"), a: mejor("a") };
+                const TIPO: Record<string, string> = { b: "Bienvenida", s: "A seguidora", h: "Historia", o: "Otros", otra: "Otra" };
+                const celda = (p: (typeof comparaPlantillas)[number], k: "r" | "o" | "x" | "a" | "v") => (
+                  <td className="r">{int(p[k])} <span className={(k === "r" || k === "o" || k === "a") && mejores[k] === p.id ? "pn-pill tono-ok" : "pn-sub"}>{pc(p[k], p.e)}</span></td>
+                );
+                return (
+                  <>
+                  <div className="pn-plant-tarjetas">
+                    {comparaPlantillas.map((p) => (
+                      <article key={p.id} className={`pn-plant-tarjeta${p.id === "sueltos" ? " pn-plant-sueltos" : ""}`}>
+                        <div><span className="pn-pill tono-neutro">{TIPO[p.tipo] || p.tipo}</span> <small className="pn-sub">{p.primero === p.ultimo ? dia(p.primero) : `${dia(p.primero)} – ${dia(p.ultimo)}`}</small></div>
+                        <p>{p.texto}</p>
+                        <dl>
+                          <div><dt>Enviados</dt><dd>{int(p.e)}</dd></div>
+                          {([["r", "Responden"], ["o", "Oferta"], ["x", "Datos"], ["a", "Agendan"], ["v", "Compran"]] as const).map(([k, t]) => (
+                            <div key={k}><dt>{t}</dt><dd>{int(p[k])} <span className={(k === "r" || k === "o" || k === "a") && mejores[k] === p.id ? "pn-pill tono-ok" : "pn-sub"}>{pc(p[k], p.e)}</span></dd></div>
+                          ))}
+                        </dl>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="pn-tablewrap pn-plant-wrap">
+                    <table className="pn-table pn-plant">
+                      <thead><tr><th>Primer mensaje</th><th className="r">Enviados</th><th className="r">Responden</th><th className="r">Oferta de llamada</th><th className="r">Dan datos</th><th className="r">Agendan</th><th className="r">Compran</th></tr></thead>
+                      <tbody>
+                        {comparaPlantillas.map((p) => (
+                          <tr key={p.id} className={p.id === "sueltos" ? "pn-plant-sueltos" : undefined}>
+                            <td className="pn-plant-texto">
+                              <span className="pn-pill tono-neutro">{TIPO[p.tipo] || p.tipo}</span> <small className="pn-sub">{p.primero === p.ultimo ? dia(p.primero) : `${dia(p.primero)} – ${dia(p.ultimo)}`}</small>
+                              <div>{p.texto}</div>
+                            </td>
+                            <td className="r">{int(p.e)}</td>
+                            {celda(p, "r")}{celda(p, "o")}{celda(p, "x")}{celda(p, "a")}{celda(p, "v")}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  </>
+                );
+              })() : <p className="pn-vacio">{datos.plantillas ? "No se envió ningún primer mensaje en este periodo." : "Se calcula en la próxima actualización (cada hora)."}</p>}
+              <p className="pn-sub">En verde, la mejor de cada paso entre las plantillas con al menos 50 envíos en el periodo. Para comparar bien, mira plantillas de fechas parecidas: en diciembre responde menos gente por la época.</p>
             </Seccion>
           </>
         )}

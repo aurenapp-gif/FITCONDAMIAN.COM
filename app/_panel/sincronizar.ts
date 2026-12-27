@@ -581,7 +581,7 @@ export type Plantilla = { id: string; tipo: string; texto: string; desde: string
 const sinEmojis = (t: string) => t.replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ");
 function clavePlantilla(texto: string): { clave: string; ejemplo: string } {
   const limpio = String(texto || "").replace(/\s+/g, " ").trim();
-  const SALUDO = /^(hola+|holi|hey|e+y+|e+|buenas|buenos|dias|muy|que|qué|tal|como|cómo|estas|estás)$/i;
+  const SALUDO = /^(hola+|holi|hey|e+y+|e+|buenas?|buenos|dias|muy|que|qué|tal|como|cómo|estas|estás)$/i;
   let saludo: string[] = [], resto = limpio, fin = "";
   // 1) Saludo con nombre hasta la primera coma, ! o ? de los primeros 40 caracteres ("Hola María, …", "Eyyy qué tal Ana! …").
   const m = limpio.slice(0, 40).match(/^[^,!?¡¿]*?[,!?]+/);
