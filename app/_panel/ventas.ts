@@ -2,7 +2,7 @@
 // (se aceptan los nombres con o sin guiones bajos: HOTMART_CLIENT_ID o HOTMARTCLIENTID).
 
 // importe = lo que paga la clienta (bruto); neto = lo que te llega tras la comisión de la plataforma.
-export type Venta = { id: string; fuente: "hotmart" | "stripe"; fecha: string; estado: string; importe: number; neto?: number; comision?: number; moneda: string; producto: string; email: string; nombre: string };
+export type Venta = { id: string; fuente: "hotmart" | "stripe" | "whop"; fecha: string; estado: string; importe: number; neto?: number; comision?: number; moneda: string; producto: string; email: string; nombre: string };
 
 const env = (...nombres: string[]) => nombres.map((n) => process.env[n]).find((v) => v && v.trim())?.trim() || "";
 const hotmart = () => ({
@@ -14,6 +14,9 @@ const stripeClave = () => env("STRIPE_SECRET_KEY", "STRIPESECRETKEY");
 
 export const hotmartListo = () => { const h = hotmart(); return Boolean(h.id && h.secreto && h.basic); };
 export const stripeListo = () => Boolean(stripeClave());
+// Whop: clave de API de la cuenta (Account API key con el permiso payment:basic:read; member:email:read para ver el correo).
+const whopClave = () => process.env.WHOP_API_KEY || "";
+export const whopListo = () => Boolean(whopClave());
 
 // ---------- Hotmart ----------
 async function tokenHotmart(): Promise<string> {
@@ -112,6 +115,62 @@ export async function ventasStripe(desdeMs: number): Promise<{ ventas: Venta[]; 
     }
     if (!j.has_more || !j.data.length) break;
     despues = j.data[j.data.length - 1].id;
+  }
+  return { ventas, total: ventas.length };
+}
+
+// ---------- Whop ----------
+// API v1: GET https://api.whop.com/api/v1/payments (paginación con first/after y page_info). Los importes vienen en
+// unidades (no céntimos), a veces como objeto { amount, currency }, y las fechas en ISO.
+type DineroWhop = number | string | { amount?: number | string; currency?: string } | null | undefined;
+type PagoWhop = {
+  id: string; status?: string; substatus?: string; created_at?: string; paid_at?: string | null; currency?: string;
+  total?: DineroWhop; subtotal?: DineroWhop; amount_after_fees?: DineroWhop; refunded_amount?: DineroWhop;
+  customer_email?: string | null; user?: { name?: string | null; username?: string | null; email?: string | null } | null;
+  line_items?: { product_title?: string | null; variant_title?: string | null; label?: string | null }[] | null;
+  product?: { title?: string | null } | null; billing_reason?: string | null;
+};
+const importeWhop = (d: DineroWhop): number | null => {
+  const v = d && typeof d === "object" ? d.amount : d;
+  const n = typeof v === "string" ? Number(v) : typeof v === "number" ? v : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+const monedaWhop = (p: PagoWhop) => String((p.total && typeof p.total === "object" && p.total.currency) || p.currency || "eur").toUpperCase();
+
+export async function ventasWhop(desdeMs: number): Promise<{ ventas: Venta[]; total: number }> {
+  const ventas: Venta[] = [];
+  let despues: string | undefined;
+  for (let i = 0; i < 100; i++) {
+    const url = new URL("https://api.whop.com/api/v1/payments");
+    url.searchParams.set("first", "100");
+    url.searchParams.set("created_after", new Date(desdeMs).toISOString());
+    if (despues) url.searchParams.set("after", despues);
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${whopClave()}`, Accept: "application/json" }, cache: "no-store" });
+    if (!r.ok) {
+      const pista = r.status === 401 ? " (la clave de Whop no es válida)" : r.status === 403 ? " (a la clave de Whop le falta el permiso payment:basic:read)" : "";
+      throw new Error(`Whop respondió ${r.status}${pista}: ${(await r.text()).slice(0, 160)}`);
+    }
+    const j = (await r.json()) as { data?: PagoWhop[]; page_info?: { has_next_page?: boolean; end_cursor?: string | null } };
+    for (const p of j.data || []) {
+      if (String(p.status || "").toLowerCase() !== "paid") continue; // solo cobros hechos
+      const total = importeWhop(p.total) ?? importeWhop(p.subtotal) ?? 0;
+      const devuelto = importeWhop(p.refunded_amount) || 0;
+      const pagado = Math.round((total - devuelto) * 100) / 100; // lo pagado por la clienta, menos devoluciones
+      if (pagado <= 0) continue;
+      const tras = importeWhop(p.amount_after_fees);
+      // Comisión real de Whop: lo pagado menos lo que te queda (proporcional si hubo devolución parcial).
+      const neto = tras != null && total > 0 ? Math.round(tras * (pagado / total) * 100) / 100 : null;
+      const li = (p.line_items || [])[0];
+      const producto = [li?.product_title || p.product?.title || li?.label || "", li?.variant_title || ""].filter(Boolean).join(" · ");
+      ventas.push({
+        id: `whop:${p.id}`, fuente: "whop", fecha: new Date(p.paid_at || p.created_at || Date.now()).toISOString(),
+        estado: "PAID", // las devueltas del todo ya se han saltado; las parciales cuentan por lo que queda
+        importe: pagado, ...(neto != null ? { neto, comision: Math.round((pagado - neto) * 100) / 100 } : {}), moneda: monedaWhop(p), producto,
+        email: String(p.customer_email || p.user?.email || "").toLowerCase(), nombre: String(p.user?.name || p.user?.username || ""),
+      });
+    }
+    if (!j.page_info?.has_next_page || !j.page_info.end_cursor) break;
+    despues = j.page_info.end_cursor;
   }
   return { ventas, total: ventas.length };
 }

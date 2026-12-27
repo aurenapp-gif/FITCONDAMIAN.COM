@@ -5,7 +5,7 @@ import { guardar, guardarImagen, leer, marcarSync } from "./store";
 import { anunciosMeta, competenciaMeta, creativosMeta, historiasMeta, instagramMeta, metaListo, perfilMeta, publicacionesMeta, seguidoresDetalle, type Creativo, type Historia } from "./meta";
 import { ghlListo, syncGHL } from "./ghl";
 import { syncComentarios, syncDMs, type ComentarioIG, type ConvDM } from "./dms";
-import { hotmartListo, stripeListo, type Venta, ventasHotmart, ventasStripe } from "./ventas";
+import { hotmartListo, stripeListo, type Venta, ventasHotmart, ventasStripe, ventasWhop, whopListo } from "./ventas";
 
 const fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
 export const diaMadrid = (iso: string | Date) => {
@@ -454,7 +454,12 @@ export async function syncVentas(): Promise<Record<string, number | string>> {
   const todas: Venta[] = [];
   if (hotmartListo()) { const h = await ventasHotmart(desdeMs); todas.push(...h.ventas); res.hotmart = h.ventas.length; }
   if (stripeListo()) { const st = await ventasStripe(desdeMs); todas.push(...st.ventas); res.stripe = st.ventas.length; }
-  if (!hotmartListo() && !stripeListo()) return { omitido: "sin claves de Hotmart ni Stripe" };
+  if (whopListo()) {
+    // Si Whop falla, no se pierden las demás ventas: se conservan las de Whop guardadas la última vez.
+    try { const w = await ventasWhop(desdeMs); todas.push(...w.ventas); res.whop = w.ventas.length; }
+    catch (e) { const previas = (await leer<Venta[]>("ventas", [])).filter((v) => v.fuente === "whop"); todas.push(...previas); res.whop_error = String(e).slice(0, 200); }
+  }
+  if (!hotmartListo() && !stripeListo() && !whopListo()) return { omitido: "sin claves de Hotmart, Stripe ni Whop" };
   await guardar("ventas", todas); await marcarSync("ventas");
   // Resumen sin datos personales: cuántas por estado y suma por moneda.
   const estados: Record<string, number> = {}, sumas: Record<string, number> = {};

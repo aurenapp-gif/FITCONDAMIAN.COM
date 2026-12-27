@@ -12,7 +12,7 @@ type Bloqueo = { id: string; inicio: string; fin: string; titulo: string; calend
 type Agenda = { id: string; contacto: string; fecha: string; reservada: string; estado: string; nombre: string; instagram: string; telefono: string; setter: string; email?: string; ghl?: string };
 // Citas que se pueden cambiar en GoHighLevel desde el panel (las antiguas de Ninjo, no).
 const enGHL = (a: Agenda) => Boolean(a.ghl) || /^[A-Za-z0-9]{12,40}$/.test(a.id);
-type Venta = { id: string; fuente: "hotmart" | "stripe" | "manual"; fecha: string; estado: string; importe: number; neto?: number; comision?: number; moneda: string; producto: string; email: string; nombre: string; metodo?: string; agendaId?: string; nota?: string };
+type Venta = { id: string; fuente: "hotmart" | "stripe" | "whop" | "manual"; fecha: string; estado: string; importe: number; neto?: number; comision?: number; moneda: string; producto: string; email: string; nombre: string; metodo?: string; agendaId?: string; nota?: string };
 const COBRADAS = new Set(["APPROVED", "COMPLETE", "PAID"]);
 type Resultado = { asistio: "" | "si" | "no"; vendido: "" | "si" | "no"; importe: number | null; motivo?: string; nota?: string };
 // Motivos de cada resultado de llamada. Los que empiezan por «No cualifica» cuentan como llamadas que no debieron agendarse.
@@ -89,7 +89,7 @@ const CATEGORIAS_GASTO: [string, boolean][] = [
   ["Marketing / agencia", true], ["Consultoría / mentoría", true], ["Equipo de ventas (setter, closer)", true], ["Publicidad (otras plataformas)", true],
   ["Contenido (grabación, edición)", true], ["Herramientas y software", false], ["Equipo y salarios", false], ["Otros", false],
 ];
-export type Conexiones = { ninjo: boolean; ultimoError: string | null; meta: boolean; stripe: boolean; hotmart?: boolean };
+export type Conexiones = { ninjo: boolean; ultimoError: string | null; meta: boolean; stripe: boolean; hotmart?: boolean; whop?: boolean };
 
 const ORIGENES: [Origen, string][] = [
   ["bienvenida", "Bienvenidas (seguidoras nuevas)"],
@@ -127,9 +127,9 @@ const COLUMNAS_KPI: ColKpi[] = [
   { grupo: "Ventas", titulo: "% asistencia", tipo: "pct", ratio: true, n: (x) => kDiv(x.tomadas || 0, x.programadas || 0), ayuda: "LL tomadas ÷ llamadas programadas ese día (no canceladas)." },
   { grupo: "Ventas", titulo: "LL calificadas", tipo: "int", n: (x) => x.calificadas || 0, ayuda: "Llamadas tomadas menos las marcadas «No cualifica» en el motivo." },
   { grupo: "Ventas", titulo: "% calificación", tipo: "pct", ratio: true, n: (x) => kDiv(x.calificadas || 0, x.tomadas || 0), ayuda: "LL calificadas ÷ LL tomadas." },
-  { grupo: "Ventas", titulo: "Unidades vendidas", tipo: "int", n: (x) => x.unidades || 0, ayuda: "Ventas nuevas ese día (Hotmart, Stripe, manuales y llamadas marcadas como venta aún sin cobro). Las cuotas no cuentan como venta nueva." },
+  { grupo: "Ventas", titulo: "Unidades vendidas", tipo: "int", n: (x) => x.unidades || 0, ayuda: "Ventas nuevas ese día (Hotmart, Stripe, Whop, manuales y llamadas marcadas como venta aún sin cobro). Las cuotas no cuentan como venta nueva." },
   { grupo: "Ventas", titulo: "% de cierre", tipo: "pct", ratio: true, n: (x) => kDiv(x.ventasLlamada || 0, x.calificadas || 0), ayuda: "Llamadas con venta ÷ LL calificadas (por día de la llamada)." },
-  { grupo: "Ventas", titulo: "Dinero recolectado", tipo: "eur", n: (x) => x.cash || 0, ayuda: "Cash collect: lo que entra ese día tras comisiones (Hotmart, Stripe, Sequra…), incluidas las cuotas de ventas anteriores." },
+  { grupo: "Ventas", titulo: "Dinero recolectado", tipo: "eur", n: (x) => x.cash || 0, ayuda: "Cash collect: lo que entra ese día tras comisiones (Hotmart, Stripe, Whop, Sequra…), incluidas las cuotas de ventas anteriores." },
   { grupo: "Ventas", titulo: "Total vendido", tipo: "eur", n: (x) => x.vendido || 0, ayuda: "Facturación: valor total de las ventas nuevas de ese día (también lo que queda por cobrar a plazos)." },
 ];
 const verKpi = (c: ColKpi, x: K) => {
@@ -187,6 +187,7 @@ const fmtLargo = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", w
 // ---------- Utilidades ----------
 const fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
 const hoyMadrid = () => fmtDia.format(new Date());
+const nombreFuente = (f: string) => (f === "hotmart" ? "Hotmart" : f === "whop" ? "Whop" : f === "stripe" ? "Stripe" : f);
 const sumarDias = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -397,7 +398,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       setErrVenta(`No se ha podido ${excluir ? "quitar" : "recuperar"} la venta: ${err instanceof Error ? err.message : "error"}`);
     }
   }
-  const hayVentasAuto = Boolean(conexiones.hotmart || conexiones.stripe || manuales.length);
+  const hayVentasAuto = Boolean(conexiones.hotmart || conexiones.stripe || conexiones.whop || manuales.length);
   // Venta de Hotmart/Stripe del mismo correo, desde 2 días antes hasta 30 días después de la llamada.
   const ventaDeLlamada = useMemo(() => (a: Agenda) => {
     const porLlamada = cobradas.find((v) => v.agendaId === a.id);
@@ -1833,7 +1834,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               </table>
             </div>
             {recFiltrados.length > recMas && <button type="button" className="pn-link" onClick={() => setRecMas(recMas + 300)}>Ver más ({int(recFiltrados.length - recMas)} restantes)</button>}
-            <p className="pn-sub">Solo aparecen las personas con conversación por Instagram (bienvenida, mensaje a seguidora, historia, comentario o mensaje suyo); las seguidoras a las que nadie escribió no tienen recorrido. La compra se marca en la llamada o se detecta sola cuando el correo coincide con Hotmart o Stripe.</p>
+            <p className="pn-sub">Solo aparecen las personas con conversación por Instagram (bienvenida, mensaje a seguidora, historia, comentario o mensaje suyo); las seguidoras a las que nadie escribió no tienen recorrido. La compra se marca en la llamada o se detecta sola cuando el correo coincide con Hotmart, Stripe o Whop.</p>
           </Seccion>
         )}
 
@@ -2003,7 +2004,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                   </table>
                 </div>
               </Seccion>
-              <Seccion titulo="Cómo se mide cada columna" sub="Todo sale solo de Meta, Instagram, GoHighLevel, Hotmart, Stripe y tus ventas manuales. Lo único manual es marcar en la agenda si vino, si compró y el motivo.">
+              <Seccion titulo="Cómo se mide cada columna" sub="Todo sale solo de Meta, Instagram, GoHighLevel, Hotmart, Stripe, Whop y tus ventas manuales. Lo único manual es marcar en la agenda si vino, si compró y el motivo.">
                 <dl className="pn-kpi-def">{COLUMNAS_KPI.map((c) => <div key={c.titulo}><dt>{c.titulo}</dt><dd>{c.ayuda}</dd></div>)}</dl>
                 <p className="pn-sub">Instagram solo deja descargar los seguidores de los últimos 30 días: lo anterior está desde que el panel empezó a guardarlos. Conversaciones, ofertas y datos se leen de los mensajes de Instagram (desde finales de julio de 2026) y se actualizan cada hora.</p>
               </Seccion>
@@ -2435,7 +2436,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
               {cashMostrado != null && <Kpi destacado etiqueta="Cash collect" valor={eur(cashMostrado)} pie={`lo que ha entrado · ${eur(ventasPeriodo.cashAnteriores)} de cuotas de clientas anteriores`} spark={sparkVentas} />}
             </div>
             {(
-              <Seccion titulo="Ventas registradas" sub={`Cobros de ${[conexiones.hotmart && "Hotmart", conexiones.stripe && "Stripe", "ventas manuales"].filter(Boolean).join(", ")} ${nombrePeriodo}. Las que coinciden con una llamada (por correo o porque las uniste) la marcan sola como compra.`}
+              <Seccion titulo="Ventas registradas" sub={`Cobros de ${[conexiones.hotmart && "Hotmart", conexiones.stripe && "Stripe", conexiones.whop && "Whop", "ventas manuales"].filter(Boolean).join(", ")} ${nombrePeriodo}. Las que coinciden con una llamada (por correo o porque las uniste) la marcan sola como compra.`}
                 accion={<button type="button" className="pn-btn" onClick={() => { setErrVenta(""); setFormVenta(formVenta ? null : vacio); }}>{formVenta ? "Cancelar" : "+ Añadir venta"}</button>}>
                 {formVenta && (
                   <form className="pn-form" onSubmit={guardarVenta}>
@@ -2486,7 +2487,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                           </td>
                           <td className="r">{c.pendiente > 0 ? <span className="pn-pill tono-warn">{eur(c.pendiente)}</span> : "—"}</td>
                           <td><button type="button" className="pn-link" onClick={() => {
-                            if (!confirm(`¿Quitar de la contabilidad la venta de ${c.nombre || c.email || "esta clienta"} (${c.cobros.length} cobro${c.cobros.length > 1 ? "s" : ""}, ${eur(c.cobrado)})? Los cobros de Hotmart o Stripe se pueden recuperar; los manuales se borran.`)) return;
+                            if (!confirm(`¿Quitar de la contabilidad la venta de ${c.nombre || c.email || "esta clienta"} (${c.cobros.length} cobro${c.cobros.length > 1 ? "s" : ""}, ${eur(c.cobrado)})? Los cobros de Hotmart, Stripe o Whop se pueden recuperar; los manuales se borran.`)) return;
                             c.cobros.forEach((v) => { if (v.fuente === "manual") borrarVenta(v.id); else excluirVenta(v, true); });
                           }}>Quitar</button></td>
                         </tr>
@@ -2516,23 +2517,23 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                             : <b>{eur2(netoDe(v))}</b>}</td>
                           <td>{v.fuente === "manual"
                             ? <select className="pn-metodo" value={v.metodo || "Transferencia"} aria-label="Método de cobro" onChange={(ev) => corregirManual(v.id, { metodo: ev.target.value })}>{METODOS_COBRO.map(([m]) => <option key={m}>{m}</option>)}</select>
-                            : <span className="pn-pill tono-neutro">{v.fuente === "hotmart" ? "Hotmart" : "Stripe"}</span>}</td>
+                            : <span className="pn-pill tono-neutro">{nombreFuente(v.fuente)}</span>}</td>
                           <td>{ventasPeriodo.conLlamada(v) ? <span className="pn-pill tono-ok">sí</span> : "—"}</td>
                           <td className="pn-acc">{v.fuente === "manual"
                             ? <button type="button" className="pn-link" onClick={() => { if (confirm(`¿Borrar la venta manual de ${v.nombre || v.email || "esta clienta"} (${eur(v.importe)})?`)) borrarVenta(v.id); }}>Borrar</button>
-                            : <button type="button" className="pn-link" onClick={() => { if (confirm(`¿Quitar de la contabilidad este cobro de ${v.fuente === "hotmart" ? "Hotmart" : "Stripe"} (${v.nombre || v.email || "—"}, ${eur(v.importe)})? Podrás recuperarlo abajo.`)) excluirVenta(v, true); }}>Quitar</button>}</td>
+                            : <button type="button" className="pn-link" onClick={() => { if (confirm(`¿Quitar de la contabilidad este cobro de ${nombreFuente(v.fuente)} (${v.nombre || v.email || "—"}, ${eur(v.importe)})? Podrás recuperarlo abajo.`)) excluirVenta(v, true); }}>Quitar</button>}</td>
                         </tr>
                       )) : <tr><td colSpan={9} className="pn-vacio">No hay ventas cobradas en este periodo.</td></tr>}
                     </tbody>
                   </table>
                 </div>
-                <p className="pn-sub">«Pagado» es lo que pagó la clienta (cuenta en la facturación); «Te llega» es lo que recibes tras la comisión (cuenta en el cash collect). Stripe y Hotmart dan la comisión exacta de cada cobro; las marcadas con * son estimadas con el % de abajo.</p>
+                <p className="pn-sub">«Pagado» es lo que pagó la clienta (cuenta en la facturación); «Te llega» es lo que recibes tras la comisión (cuenta en el cash collect). Stripe, Hotmart y Whop dan la comisión exacta de cada cobro; las marcadas con * son estimadas con el % de abajo.</p>
                 <details className="pn-ayuda">
                   <summary>Comisiones por método de cobro (%)</summary>
                   <p className="pn-sub">Se usan solo cuando el cobro no trae la comisión exacta ni apuntaste lo que te llega. Para Sequra pon el % que te descuentan.</p>
                   <div className="pn-comis">
-                    {[...METODOS_COBRO.map((m) => m[0]), "hotmart", "stripe"].map((k) => (
-                      <label key={k}>{k === "hotmart" ? "Hotmart (si no da la comisión)" : k === "stripe" ? "Stripe (si no da la comisión)" : k}
+                    {[...METODOS_COBRO.map((m) => m[0]), "hotmart", "stripe", "whop"].map((k) => (
+                      <label key={k}>{k === "hotmart" || k === "stripe" || k === "whop" ? `${nombreFuente(k)} (si no da la comisión)` : k}
                         <input type="number" min={0} max={60} step={0.1} inputMode="decimal" defaultValue={comisiones[k] ?? (METODOS_COBRO.find((m) => m[0] === k)?.[1] ?? 0)}
                           onBlur={async (ev) => {
                             const val = Number(ev.target.value); if (!Number.isFinite(val)) return;
@@ -2546,7 +2547,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 {ventasExcluidasLista.length > 0 && (
                   <details className="pn-ayuda">
                     <summary>Cobros quitados de la contabilidad ({ventasExcluidasLista.length})</summary>
-                    <p className="pn-sub">No cuentan en la facturación, el cash collect, el ticket ni el coste por venta. Siguen existiendo en Hotmart o Stripe; aquí solo se ignoran.</p>
+                    <p className="pn-sub">No cuentan en la facturación, el cash collect, el ticket ni el coste por venta. Siguen existiendo en Hotmart, Stripe o Whop; aquí solo se ignoran.</p>
                     <div className="pn-tablewrap">
                       <table className="pn-table">
                         <thead><tr><th>Fecha</th><th>Producto</th><th>Compradora</th><th className="r">Importe</th><th>Origen</th><th></th></tr></thead>
@@ -2554,7 +2555,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                           {ventasExcluidasLista.map((v) => (
                             <tr key={v.id}>
                               <td>{fechaHora(v.fecha)}</td><td>{v.producto || "—"}</td><td>{v.nombre || v.email || "—"}</td><td className="r">{eur(v.importe)}</td>
-                              <td><span className="pn-pill tono-neutro">{v.fuente === "hotmart" ? "Hotmart" : "Stripe"}</span></td>
+                              <td><span className="pn-pill tono-neutro">{nombreFuente(v.fuente)}</span></td>
                               <td><button type="button" className="pn-link" onClick={() => excluirVenta(v, false)}>Recuperar</button></td>
                             </tr>
                           ))}
@@ -2626,7 +2627,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                 </details>
               )}
             </Seccion>
-            <Seccion titulo="Marca cada llamada" sub={hayVentasAuto ? "Las compras de Hotmart/Stripe con el mismo correo se marcan solas (etiqueta auto). Lo que marques aquí manda." : "Si en GoHighLevel la marcaste como presentada o no, ya aparece marcada. Lo que marques en «¿Vino?» se guarda también en GoHighLevel."} accion={pendientes > 0 ? <span className="pn-badge pn-badge-g">{pendientes} pendientes</span> : undefined}>
+            <Seccion titulo="Marca cada llamada" sub={hayVentasAuto ? "Las compras de Hotmart/Stripe/Whop con el mismo correo se marcan solas (etiqueta auto). Lo que marques aquí manda." : "Si en GoHighLevel la marcaste como presentada o no, ya aparece marcada. Lo que marques en «¿Vino?» se guarda solo en el panel."} accion={pendientes > 0 ? <span className="pn-badge pn-badge-g">{pendientes} pendientes</span> : undefined}>
               {error && <p className="pn-err" role="alert">{error}</p>}
               <div className="pn-tablewrap">
                 <table className="pn-table">
@@ -2903,6 +2904,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
                   { n: "Estadísticas de Instagram", ok: conexiones.meta, t: "Visualizaciones, alcance, guardados y seguidores por publicación; seguidores nuevos al día", e: conexiones.meta ? `Conectado · ${hace(datos.instagram?.leido)}` : "Pendiente de conectar" },
                   { n: "Hotmart", ok: Boolean(conexiones.hotmart), t: "Ventas y facturación automáticas", e: conexiones.hotmart ? `Conectado · ${hace(datos.meta.ventas)}` : "Pendiente de conectar" },
                   { n: "Stripe", ok: conexiones.stripe, t: "Ventas y facturación automáticas", e: conexiones.stripe ? `Conectado · ${hace(datos.meta.ventas)}` : "Pendiente de conectar" },
+                { n: "Whop", ok: Boolean(conexiones.whop), t: "Ventas y facturación automáticas", e: conexiones.whop ? `Conectado · ${hace(datos.meta.ventas)}` : "Pendiente de conectar (falta WHOP_API_KEY en Vercel)" },
                 ].map((c) => (
                   <div key={c.n} className={`pn-conx ${c.ok ? "is-ok" : ""}`}>
                     <span className={`pn-dot ${c.ok ? "tono-ok" : "tono-warn"}`} aria-hidden="true" />

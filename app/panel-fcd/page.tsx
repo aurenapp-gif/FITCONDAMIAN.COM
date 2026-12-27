@@ -1,7 +1,7 @@
 import { ninjoListo } from "../_panel/ninjo";
 import { ejecutar } from "../_panel/sincronizar";
 import { almacenListo, leer } from "../_panel/store";
-import { hotmartListo, stripeListo } from "../_panel/ventas";
+import { hotmartListo, stripeListo, whopListo } from "../_panel/ventas";
 import { metaListo } from "../_panel/meta";
 import { redirect } from "next/navigation";
 import { AREAS } from "../_panel/areas";
@@ -86,7 +86,7 @@ export default async function Panel() {
   return (
     <PanelClient
       almacen={listo}
-      conexiones={{ ninjo: conNinjo, ultimoError: !esEquipo && ultimo && !ultimo.ok ? ultimo.error || "error" : null, meta: metaListo(), stripe: stripeListo(), hotmart: hotmartListo() }}
+      conexiones={{ ninjo: conNinjo, ultimoError: !esEquipo && ultimo && !ultimo.ok ? ultimo.error || "error" : null, meta: metaListo(), stripe: stripeListo(), hotmart: hotmartListo(), whop: whopListo() }}
       datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas, bloqueos }}
       usuario={esEquipo ? { rol: "equipo", nombre: sesion.nombre || sesion.email, email: sesion.email, areas } : { rol: "duena", nombre: "Admin", email: "", areas }}
     />

@@ -4,6 +4,7 @@ import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
 import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "../../../_panel/meta";
 import { leer } from "../../../_panel/store";
+import { ventasWhop, whopListo } from "../../../_panel/ventas";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
 import { atribucionVentas, diaMadrid, estudioAperturasMeta, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 import { guardarClientas, leerClientas } from "../../../_panel/clientas";
@@ -79,6 +80,18 @@ export async function GET(req: Request) {
     return NextResponse.json({ dms_estado: { leido: est.leido, tope: est.tope, error: est.error, objetivo: est.objetivo }, conversaciones: Object.keys(cache).length,
       dias: Object.entries(dias).sort().map(([d, v]) => ({ dia: d, ...v })),
       plantillas: Object.entries(plantillas).filter(([, v]) => v.n >= Number(q.min || 3) && (!q.tipo || v.tipo === q.tipo) && (!q.dia || v.dias[String(q.dia)])).sort((a, b) => b[1].n - a[1].n).slice(0, 40).map(([k, v]) => ({ texto: k, ...v })) });
+  }
+  if (q._whop) {
+    // Prueba de Whop (solo lectura, sin datos personales): cuántos cobros, por mes y moneda, y si llega el correo.
+    if (!whopListo()) return NextResponse.json({ error: "Falta WHOP_API_KEY" });
+    try {
+      const { ventas } = await ventasWhop(Date.UTC(2015, 0, 1));
+      const meses: Record<string, { n: number; pagado: number; neto: number }> = {};
+      ventas.forEach((v) => { const m = v.fecha.slice(0, 7); const x = (meses[m] ||= { n: 0, pagado: 0, neto: 0 }); x.n++; x.pagado = Math.round(x.pagado + v.importe); x.neto = Math.round(x.neto + (v.neto ?? v.importe)); });
+      const productos: Record<string, number> = {}; ventas.forEach((v) => { productos[v.producto || "—"] = (productos[v.producto || "—"] || 0) + 1; });
+      return NextResponse.json({ cobros: ventas.length, con_correo: ventas.filter((v) => v.email).length, con_comision: ventas.filter((v) => typeof v.neto === "number").length,
+        monedas: Array.from(new Set(ventas.map((v) => v.moneda))), meses, productos, ultimo: ventas.map((v) => v.fecha).sort().pop() || null });
+    } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
   }
   if (q._sincro) {
     // Última actualización de cada fuente y las últimas ejecuciones (solo lectura).
@@ -340,7 +353,7 @@ export async function GET(req: Request) {
   }
   if (q._entorno) {
     // Solo nombres y longitud de las variables de conexión, nunca sus valores.
-    const nombres = Object.keys(process.env).filter((k) => /meta|fb|facebook|insta|ig_|hotmart|stripe|ads|token|cuenta|account|ghl/i.test(k) && !/^(VERCEL|NEXT|NODE|npm_|TURBO)/.test(k));
+    const nombres = Object.keys(process.env).filter((k) => /meta|fb|facebook|insta|ig_|hotmart|stripe|whop|ads|token|cuenta|account|ghl/i.test(k) && !/^(VERCEL|NEXT|NODE|npm_|TURBO)/.test(k));
     return NextResponse.json({ entorno: process.env.VERCEL_ENV, commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7), variables: nombres.sort().map((k) => ({ nombre: k, largo: (process.env[k] || "").length })) });
   }
   if (q._meta) {
