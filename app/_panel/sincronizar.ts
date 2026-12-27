@@ -572,6 +572,103 @@ export async function syncHistorias(): Promise<Record<string, number | string>> 
   return { activas: historias.length, guardadas: Object.keys(guardadas).length, imagenes, ...(avisos.length ? { avisos: avisos.slice(0, 3).join(" | ") } : {}) };
 }
 
+// ---------- Comparación de plantillas de apertura ----------
+// Para cada conversación que empezamos nosotros, su primer mensaje se agrupa en una plantilla (texto sin el saludo
+// ni el nombre) y se sigue qué pasó después: si respondió, si hubo oferta de llamada, si dio datos, si agendó y si compró.
+// Se guarda por plantilla y día de envío ("plantillas") para que el panel filtre por periodo. Sin nombres ni correos.
+export type FilaPlantilla = { p: string; d: string; e: number; r: number; o: number; x: number; a: number; v: number };
+export type Plantilla = { id: string; tipo: string; texto: string; desde: string; hasta: string };
+const sinEmojis = (t: string) => t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, " ");
+function clavePlantilla(texto: string): { clave: string; ejemplo: string } {
+  const limpio = String(texto || "").replace(/\s+/g, " ").trim();
+  // El saludo con el nombre va hasta la primera coma, ! o ? de los primeros 40 caracteres.
+  const m = limpio.slice(0, 40).match(/^[^,!?¡¿]*?[,!?]+/);
+  const resto = m ? limpio.slice(m[0].length) : limpio;
+  const palabrasClave = sinAcentosTxt(sinEmojis(resto)).replace(/[^a-zñ0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 9);
+  let ejemplo = limpio;
+  if (m) { const pal = m[0].trim().split(" "); const fin = (pal[pal.length - 1].match(/[,!?]+$/) || [""])[0]; ejemplo = (pal.length > 1 ? [...pal.slice(0, -1), `{nombre}${fin}`].join(" ") : `{nombre}${fin}`) + resto.replace(/^(\S)/, " $1"); }
+  return { clave: palabrasClave.join(" "), ejemplo: ejemplo.slice(0, 170) };
+}
+
+export async function syncPlantillas(): Promise<Record<string, unknown>> {
+  const [cache, agendas, ventas, manuales] = await Promise.all([
+    leer<Record<string, ConvDM>>("dms", {}),
+    leer<{ email?: string; telefono?: string; instagram?: string; reservada: string; estado: string }[]>("agendas", []),
+    leer<Venta[]>("ventas", []), leer<Venta[]>("ventas_manuales", []),
+  ]);
+  const tel9 = (t?: string) => String(t || "").replace(/\D/g, "").slice(-9);
+  const agPorEmail = new Map<string, string[]>(), agPorTel = new Map<string, string[]>(), agPorUsuario = new Map<string, string[]>();
+  const anota = (m: Map<string, string[]>, k: string, t: string) => { if (k) m.set(k, [...(m.get(k) || []), t]); };
+  agendas.filter((a) => a.estado !== "CANCELLED").forEach((a) => {
+    const t = new Date(a.reservada).toISOString();
+    anota(agPorEmail, String(a.email || "").toLowerCase(), t); if (tel9(a.telefono).length === 9) anota(agPorTel, tel9(a.telefono), t);
+    anota(agPorUsuario, String(a.instagram || "").toLowerCase().replace(/^@/, ""), t);
+  });
+  const compraPorEmail = new Map<string, string[]>();
+  [...ventas, ...manuales].filter((v) => COBRADA.has(String(v.estado).toUpperCase()) && v.email).forEach((v) => anota(compraPorEmail, v.email.toLowerCase(), v.fecha));
+
+  type Grupo = { tipo: Record<string, number>; ejemplo: string; desde: string; hasta: string; filas: Map<string, FilaPlantilla> };
+  const grupos = new Map<string, Grupo>();
+  for (const c of Object.values(cache)) {
+    const ms = c.msgs;
+    const m0 = ms[0];
+    if (!m0 || !m0.o || !m0.x || m0.k) continue; // solo conversaciones que abrimos nosotros con un texto
+    const { clave, ejemplo } = clavePlantilla(m0.x);
+    if (!clave) continue;
+    const dia = diaMadrid(m0.t);
+    const tras = ms.slice(1);
+    const respondio = tras.some((m) => !m.o);
+    let oferta = "", datos = false;
+    const emails = new Set<string>(), tels = new Set<string>();
+    for (const m of tras) {
+      const tx = String(m.x || "");
+      if (m.o) { if (!oferta && OFERTA.test(sinAcentosTxt(tx)) && !NO_OFERTA.test(sinAcentosTxt(tx))) oferta = m.t; }
+      else {
+        (tx.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).forEach((e) => emails.add(e.toLowerCase().replace(/\.$/, "")));
+        (tx.match(/\+?\d[\d\s.-]{7,}\d/g) || []).forEach((p) => { const k = tel9(p); if (k.length === 9) tels.add(k); });
+        if (oferta && !datos && /@[a-z0-9-]+\.|(\+?\d[\d\s]{8,})/i.test(tx)) datos = true;
+      }
+    }
+    // Agenda o compra después del primer mensaje (y como mucho 90 días después).
+    const tope = new Date(new Date(m0.t).getTime() + 90 * 864e5).toISOString();
+    const enVentana = (ts?: string[]) => (ts || []).some((t) => t >= m0.t && t <= tope);
+    const agendo = Array.from(emails).some((e) => enVentana(agPorEmail.get(e))) || Array.from(tels).some((t) => enVentana(agPorTel.get(t))) || (c.u ? enVentana(agPorUsuario.get(c.u.toLowerCase())) : false);
+    const compro = Array.from(emails).some((e) => enVentana(compraPorEmail.get(e)));
+    const g = grupos.get(clave) || { tipo: {}, ejemplo, desde: dia, hasta: dia, filas: new Map() };
+    const tipo = tipoApertura(m0.x) || "otra";
+    g.tipo[tipo] = (g.tipo[tipo] || 0) + 1;
+    if (dia < g.desde) g.desde = dia; if (dia > g.hasta) { g.hasta = dia; g.ejemplo = ejemplo; }
+    const f = g.filas.get(dia) || { p: "", d: dia, e: 0, r: 0, o: 0, x: 0, a: 0, v: 0 };
+    f.e++; if (respondio) f.r++; if (oferta) f.o++; if (datos) f.x++; if (agendo) f.a++; if (compro) f.v++;
+    g.filas.set(dia, f);
+    grupos.set(clave, g);
+  }
+  // Plantilla = texto usado al menos 15 veces; el resto se junta en "Mensajes sueltos".
+  const plantillas: Plantilla[] = [];
+  const filas: FilaPlantilla[] = [];
+  const sueltos = new Map<string, FilaPlantilla>();
+  let n = 0;
+  Array.from(grupos.entries()).sort((a, b) => sum(b[1]) - sum(a[1])).forEach(([, g]) => {
+    const total = sum(g);
+    const tipo = Object.entries(g.tipo).sort((a, b) => b[1] - a[1])[0][0];
+    if (total >= 15) {
+      const id = `p${++n}`;
+      plantillas.push({ id, tipo, texto: g.ejemplo, desde: g.desde, hasta: g.hasta });
+      g.filas.forEach((f) => filas.push({ ...f, p: id }));
+    } else g.filas.forEach((f) => { const s0 = sueltos.get(f.d) || { p: "sueltos", d: f.d, e: 0, r: 0, o: 0, x: 0, a: 0, v: 0 }; (["e", "r", "o", "x", "a", "v"] as const).forEach((k) => { s0[k] += f[k]; }); sueltos.set(f.d, s0); });
+  });
+  if (sueltos.size) {
+    const dias = Array.from(sueltos.keys()).sort();
+    plantillas.push({ id: "sueltos", tipo: "otra", texto: "Mensajes sueltos (textos distintos, usados menos de 15 veces)", desde: dias[0], hasta: dias[dias.length - 1] });
+    filas.push(...sueltos.values());
+  }
+  filas.sort((a, b) => a.d.localeCompare(b.d));
+  await guardar("plantillas", { plantillas, filas, calculado: new Date().toISOString() });
+  await marcarSync("plantillas");
+  return { plantillas: plantillas.length, conversaciones: filas.reduce((t, f) => t + f.e, 0) };
+  function sum(g: Grupo) { let t = 0; g.filas.forEach((f) => { t += f.e; }); return t; }
+}
+
 export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, historico = false): Promise<Record<string, unknown>> {
   const informe: Record<string, unknown> = { via, inicio: new Date().toISOString() };
   try {
@@ -588,6 +685,7 @@ export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, 
       try { informe.comentarios = await syncComentarios(45, 30000); } catch (e) { informe.comentarios = { error: e instanceof Error ? e.message : String(e) }; }
     }
     if (completo) { try { informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo))); } catch (e) { informe.embudo = { error: e instanceof Error ? e.message : String(e) }; } }
+    if (completo && !ninjoListo()) { try { informe.plantillas = await syncPlantillas(); } catch (e) { informe.plantillas = { error: e instanceof Error ? e.message : String(e) }; } }
     informe.ok = true;
   } catch (e) {
     informe.ok = false;

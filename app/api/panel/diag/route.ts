@@ -6,7 +6,7 @@ import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "
 import { leer } from "../../../_panel/store";
 import { ventasWhop, whopListo } from "../../../_panel/ventas";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
-import { atribucionVentas, diaMadrid, estudioAperturasMeta, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
+import { atribucionVentas, diaMadrid, estudioAperturasMeta, syncPlantillas, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 import { guardarClientas, leerClientas } from "../../../_panel/clientas";
 import { agendarGHL, bloquearGHL, calendariosGHL, ghlListo, huecosGHL, permisosGHL, syncGHL } from "../../../_panel/ghl";
 
@@ -80,6 +80,15 @@ export async function GET(req: Request) {
     return NextResponse.json({ dms_estado: { leido: est.leido, tope: est.tope, error: est.error, objetivo: est.objetivo }, conversaciones: Object.keys(cache).length,
       dias: Object.entries(dias).sort().map(([d, v]) => ({ dia: d, ...v })),
       plantillas: Object.entries(plantillas).filter(([, v]) => v.n >= Number(q.min || 3) && (!q.tipo || v.tipo === q.tipo) && (!q.dia || v.dias[String(q.dia)])).sort((a, b) => b[1].n - a[1].n).slice(0, 40).map(([k, v]) => ({ texto: k, ...v })) });
+  }
+  if (q._plantillas) {
+    // Recalcula la comparación de plantillas y devuelve los totales por plantilla (textos con {nombre}, sin datos personales).
+    try {
+      const r = await syncPlantillas();
+      const g = await leer<{ plantillas: { id: string; tipo: string; texto: string; desde: string; hasta: string }[]; filas: { p: string; d: string; e: number; r: number; o: number; x: number; a: number; v: number }[] }>("plantillas", { plantillas: [], filas: [] });
+      const desde = String(q.desde || "2000-01-01");
+      return NextResponse.json({ ...r, plantillas: g.plantillas.map((p) => { const t = { e: 0, r: 0, o: 0, x: 0, a: 0, v: 0 }; g.filas.filter((f) => f.p === p.id && f.d >= desde).forEach((f) => { (Object.keys(t) as (keyof typeof t)[]).forEach((k) => { t[k] += f[k]; }); }); return { ...p, ...t }; }) });
+    } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
   }
   if (q._whop) {
     // Prueba de Whop (solo lectura, sin datos personales): cuántos cobros, por mes y moneda, y si llega el correo.
