@@ -578,7 +578,7 @@ export async function syncHistorias(): Promise<Record<string, number | string>> 
 // Se guarda por plantilla y día de envío ("plantillas") para que el panel filtre por periodo. Sin nombres ni correos.
 export type FilaPlantilla = { p: string; d: string; e: number; r: number; o: number; x: number; a: number; v: number };
 export type Plantilla = { id: string; tipo: string; texto: string; desde: string; hasta: string };
-const sinEmojis = (t: string) => t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, " ");
+const sinEmojis = (t: string) => t.replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ");
 function clavePlantilla(texto: string): { clave: string; ejemplo: string } {
   const limpio = String(texto || "").replace(/\s+/g, " ").trim();
   // El saludo con el nombre va hasta la primera coma, ! o ? de los primeros 40 caracteres.
@@ -634,7 +634,7 @@ export async function syncPlantillas(): Promise<Record<string, unknown>> {
     const enVentana = (ts?: string[]) => (ts || []).some((t) => t >= m0.t && t <= tope);
     const agendo = Array.from(emails).some((e) => enVentana(agPorEmail.get(e))) || Array.from(tels).some((t) => enVentana(agPorTel.get(t))) || (c.u ? enVentana(agPorUsuario.get(c.u.toLowerCase())) : false);
     const compro = Array.from(emails).some((e) => enVentana(compraPorEmail.get(e)));
-    const g = grupos.get(clave) || { tipo: {}, ejemplo, desde: dia, hasta: dia, filas: new Map() };
+    const g: Grupo = grupos.get(clave) || { tipo: {}, ejemplo, desde: dia, hasta: dia, filas: new Map() };
     const tipo = tipoApertura(m0.x) || "otra";
     g.tipo[tipo] = (g.tipo[tipo] || 0) + 1;
     if (dia < g.desde) g.desde = dia; if (dia > g.hasta) { g.hasta = dia; g.ejemplo = ejemplo; }
@@ -660,7 +660,7 @@ export async function syncPlantillas(): Promise<Record<string, unknown>> {
   if (sueltos.size) {
     const dias = Array.from(sueltos.keys()).sort();
     plantillas.push({ id: "sueltos", tipo: "otra", texto: "Mensajes sueltos (textos distintos, usados menos de 15 veces)", desde: dias[0], hasta: dias[dias.length - 1] });
-    filas.push(...sueltos.values());
+    filas.push(...Array.from(sueltos.values()));
   }
   filas.sort((a, b) => a.d.localeCompare(b.d));
   await guardar("plantillas", { plantillas, filas, calculado: new Date().toISOString() });
