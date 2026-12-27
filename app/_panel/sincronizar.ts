@@ -456,7 +456,7 @@ export async function syncVentas(): Promise<Record<string, number | string>> {
   if (stripeListo()) { const st = await ventasStripe(desdeMs); todas.push(...st.ventas); res.stripe = st.ventas.length; }
   if (whopListo()) {
     // Si Whop falla, no se pierden las demás ventas: se conservan las de Whop guardadas la última vez.
-    try { const w = await ventasWhop(desdeMs); todas.push(...w.ventas); res.whop = w.ventas.length; }
+    try { const w = await ventasWhop(desdeMs); todas.push(...w.ventas); res.whop = w.ventas.length; res.whop_ultima = w.ventas.map((v) => v.fecha).sort().pop() || ""; }
     catch (e) { const previas = (await leer<Venta[]>("ventas", [])).filter((v) => v.fuente === "whop"); todas.push(...previas); res.whop_error = String(e).slice(0, 200); }
   }
   if (!hotmartListo() && !stripeListo() && !whopListo()) return { omitido: "sin claves de Hotmart, Stripe ni Whop" };
