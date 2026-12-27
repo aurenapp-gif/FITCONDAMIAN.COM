@@ -581,12 +581,24 @@ export type Plantilla = { id: string; tipo: string; texto: string; desde: string
 const sinEmojis = (t: string) => t.replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ");
 function clavePlantilla(texto: string): { clave: string; ejemplo: string } {
   const limpio = String(texto || "").replace(/\s+/g, " ").trim();
-  // El saludo con el nombre va hasta la primera coma, ! o ? de los primeros 40 caracteres.
+  const SALUDO = /^(hola+|holi|hey|e+y+|e+|buenas|buenos|dias|muy|que|qué|tal|como|cómo|estas|estás)$/i;
+  let saludo: string[] = [], resto = limpio, fin = "";
+  // 1) Saludo con nombre hasta la primera coma, ! o ? de los primeros 40 caracteres ("Hola María, …", "Eyyy qué tal Ana! …").
   const m = limpio.slice(0, 40).match(/^[^,!?¡¿]*?[,!?]+/);
-  const resto = m ? limpio.slice(m[0].length) : limpio;
+  if (m) {
+    const pal = m[0].trim().replace(/[,!?]+$/, "").split(" ").filter(Boolean);
+    fin = (m[0].match(/[,!?]+$/) || [""])[0];
+    saludo = pal.filter((w, k) => k < pal.findIndex((x) => !SALUDO.test(sinAcentosTxt(x))) || pal.every((x) => SALUDO.test(sinAcentosTxt(x))));
+    resto = limpio.slice(m[0].length).trim();
+  } else {
+    // 2) Sin puntuación: saludo seguido del nombre en mayúscula ("Hola María Llevo un tiempo…").
+    const pal = limpio.split(" ");
+    let k = 0; while (k < pal.length && k < 4 && SALUDO.test(sinAcentosTxt(pal[k]))) k++;
+    if (k > 0 && pal[k] && /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+$/.test(pal[k])) { saludo = pal.slice(0, k); resto = pal.slice(k + 1).join(" "); }
+  }
   const palabrasClave = sinAcentosTxt(sinEmojis(resto)).replace(/[^a-zñ0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 9);
-  let ejemplo = limpio;
-  if (m) { const pal = m[0].trim().split(" "); const fin = (pal[pal.length - 1].match(/[,!?]+$/) || [""])[0]; ejemplo = (pal.length > 1 ? [...pal.slice(0, -1), `{nombre}${fin}`].join(" ") : `{nombre}${fin}`) + resto.replace(/^(\S)/, " $1"); }
+  const conNombre = saludo.length || m || resto !== limpio;
+  const ejemplo = conNombre ? `${[...saludo, `{nombre}${fin}`].join(" ")} ${resto}` : limpio;
   return { clave: palabrasClave.join(" "), ejemplo: ejemplo.slice(0, 170) };
 }
 
