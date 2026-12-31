@@ -1,5 +1,6 @@
 "use client";
 
+import InformeConsultor, { type AutoInforme, type MesGuardado } from "./InformeConsultor";
 import { AREAS } from "../_panel/areas";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
@@ -72,6 +73,7 @@ export type Datos = {
   ofertas: Record<string, Oferta>;
   clientas: { activas: string[]; actualizado?: string; autor?: string };
   bloqueos?: Bloqueo[];
+  informeConsultor?: Record<string, MesGuardado>;
   plantillas?: { plantillas: { id: string; tipo: string; texto: string; desde: string; hasta: string }[]; filas: { p: string; d: string; e: number; r: number; o: number; x: number; a: number; v: number }[]; calculado?: string } | null;
 };
 type HistoriaIG = { id: string; fecha: string; tipo: string; enlace?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number>; img?: boolean; leida: string; lecturas: number };
@@ -156,6 +158,7 @@ const OBJETIVOS = { responden: 15, final: 25, datos: 70, agendan: 60, vienen: 70
 const PESTANAS = [
   ["resumen", "Resumen"],
   ["kpis", "KPIs diarios"],
+  ["informe", "Informe consultor"],
   ["tareas", "Tareas"],
   ["recorrido", "Recorrido"],
   ["agenda", "Agenda"],
@@ -175,6 +178,7 @@ type Pestana = (typeof PESTANAS)[number][0];
 
 // Iconos de la barra lateral (trazo simple, 24x24).
 const ICONOS: Record<string, string> = {
+  informe: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7M9 9h3",
   resumen: "M3 12l9-8 9 8M5 10v10h14V10", ofertas: "M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z", equipo: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M2 20v-1a6 6 0 0 1 12 0v1M17 11a3 3 0 1 0 0-6M16 14a6 6 0 0 1 6 5v1", kpis: "M4 4h16v16H4zM4 9h16M4 14h16M9 4v16M14 4v16", tareas: "M9 11l3 3 8-8M4 6h4M4 12h2M4 18h12", agenda: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", recorrido: "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 17h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
   estudio: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z", embudo: "M3 4h18l-7 9v6l-4 2v-8z", captacion: "M4 20v-1a5 5 0 0 1 10 0v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 11l2 2 4-4",
   anuncios: "M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 9a4 4 0 0 1 0 6", gastos: "M3 7h18v12H3zM3 11h18M7 15h3", ventas: "M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2",
@@ -337,7 +341,7 @@ function FilaBarra({ etiqueta, valor, max, derecha, tono = "neutro", sub }: { et
 export default function PanelClient({ datos: datosIniciales, almacen, conexiones, usuario }: { datos: Datos; almacen: boolean; conexiones: Conexiones; usuario: Usuario }) {
   const esAdmin = usuario.rol === "duena";
   // Secciones que ve esta persona (el equipo, solo las de sus áreas; «Equipo y accesos», solo la cuenta principal).
-  const visibles = PESTANAS.filter(([k]) => (k === "equipo" ? esAdmin : esAdmin || usuario.areas.includes(k)));
+  const visibles = PESTANAS.filter(([k]) => (k === "equipo" || k === "informe" ? esAdmin : esAdmin || usuario.areas.includes(k)));
   // Cambios hechos en GoHighLevel desde el panel (cancelar, reprogramar, asistencia), aplicados sin recargar.
   const [cambiosCita, setCambiosCita] = useState<Record<string, { estado: string; fecha: string }>>({});
   const [citasNuevas, setCitasNuevas] = useState<Agenda[]>([]);
@@ -360,7 +364,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
     return () => window.removeEventListener("hashchange", leer);
   }, []);
   // Secciones que no dependen del periodo elegido arriba.
-  const sinPeriodo = pestana === "ofertas" || pestana === "equipo";
+  const sinPeriodo = pestana === "ofertas" || pestana === "equipo" || pestana === "informe";
   const irA = (p: Pestana) => { setPestana(p); history.replaceState(null, "", `#${p}`); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const hoy = hoyMadrid();
@@ -495,7 +499,8 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       const r = resultados[a.id]; const em = String(a.email || "").toLowerCase();
       return a.estado !== "CANCELLED" && r && r.vendido === "si" && typeof r.importe === "number" && r.importe > 0 && !(em && emailsCobro.has(em)) && !cobradas.some((v) => v.agendaId === a.id);
     }).map((a) => ({ primero: a.fecha, valor: resultados[a.id].importe as number, email: String(a.email || "") }));
-    return { todas, sinCobroTodas,
+    const agr = ventasAgr.map((c) => ({ claveCli: c.claveCli, primero: c.primero, valor: valorDe(c).valor, cobros: c.cobros.map((x) => x.id) }));
+    return { todas, sinCobroTodas, agr,
       conLlamada, lista, total: Math.round(total), n: compradoras.size, cobros: lista.length, deLlamada: compradorasLlamada.size, totalLlamada: Math.round(deLlamada.reduce((s, v) => s + v.importe, 0)), emailsLlamada,
       nuevas, sinCobro, facturacion: Math.round(facturacion), pendiente: Math.round(pendiente), nVentas,
       ticket: nVentas ? Math.round(facturacion / nVentas) : null, cashNuevas: Math.round(cashNuevas), cashAnteriores: Math.round(total - cashNuevas),
@@ -797,6 +802,64 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
     lineas.forEach((l) => { const c = (porCat[l.g.categoria] ||= { total: 0, captacion: 0 }); c.total += l.imp; if (l.g.captacion) c.captacion += l.imp; });
     return { lineas, total, captacion, porCat };
   }, [gastos, desde, hasta]);
+  // ----- Informe consultor: datos automáticos de un mes -----
+  const autoInforme = useMemo(() => {
+    const diaDe = (iso: string) => { const t = new Date(iso); return Number.isNaN(t.getTime()) ? String(iso).slice(0, 10) : fmtDia.format(t); };
+    const PROGRAMA = 300; // a partir de este importe, la compra es un programa (no un producto pequeño)
+    // Front end / back end: una venta es back end si la clienta ya había comprado antes un programa.
+    const ordenadas = [...ventasPeriodo.agr].sort((a, b) => (a.primero < b.primero ? -1 : 1));
+    const yaCliente = new Set<string>();
+    const info = new Map<string, { back: boolean; primerCobro: boolean }>();
+    const ventasInf = ordenadas.map((c) => {
+      const back = yaCliente.has(c.claveCli);
+      c.cobros.forEach((id, i) => info.set(id, { back, primerCobro: i === 0 }));
+      if (c.valor >= PROGRAMA) yaCliente.add(c.claveCli);
+      return { ...c, back, dia: diaDe(c.primero) };
+    });
+    const ultimoDia = (mm: string) => { const d = new Date(Date.UTC(Number(mm.slice(0, 4)), Number(mm.slice(5, 7)), 0)); return d.toISOString().slice(0, 10); };
+    return (mm: string): AutoInforme => {
+      const ini = `${mm}-01`, fin = ultimoDia(mm);
+      if (ini > hoy) return {};
+      const k = sumarK(Array.from(kpiDias.entries()).filter(([d]) => d.startsWith(mm) && d <= hoy).map(([, v]) => v));
+      const ads = (k.adsTrafico || 0) + (k.adsDM || 0);
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      let cash = 0, feccu = 0, feccp = 0, beccu = 0, beccp = 0;
+      cobradas.forEach((v) => {
+        if (!diaDe(v.fecha).startsWith(mm)) return;
+        const n = netoDe(v); const x = info.get(v.id) || { back: false, primerCobro: true };
+        cash += n;
+        if (x.back) { if (x.primerCobro) beccu += n; else beccp += n; } else if (x.primerCobro) feccu += n; else feccp += n;
+      });
+      const delMes = ventasInf.filter((c) => c.dia.startsWith(mm));
+      const sinCobro = ventasPeriodo.sinCobroTodas.filter((x) => diaDe(x.primero).startsWith(mm));
+      // Gastos apuntados: los puntuales por su fecha; los mensuales, en proporción a los días activos del mes.
+      const diasMes = Number(fin.slice(8));
+      let gastosOtros = 0, gastosCap = 0;
+      gastos.forEach((g) => {
+        let imp = 0;
+        if (g.tipo === "puntual") imp = g.fecha && g.fecha >= ini && g.fecha <= fin ? g.importe : 0;
+        else if (g.desde) {
+          const a = g.desde > ini ? g.desde : ini, b = g.hasta && g.hasta < fin ? g.hasta : fin;
+          imp = a <= b ? g.importe * ((Number(b.slice(8)) - Number(a.slice(8)) + 1) / diasMes) : 0;
+        }
+        gastosOtros += imp; if (g.captacion) gastosCap += imp;
+      });
+      const mesActual = hoy.slice(0, 7);
+      const mesAnterior = (() => { const d = new Date(Date.UTC(Number(mesActual.slice(0, 4)), Number(mesActual.slice(5, 7)) - 2, 1)); return d.toISOString().slice(0, 7); })();
+      const activas = (datos.clientas?.activas || []).length;
+      return {
+        seguidores: k.nuevos == null ? null : k.nuevos,
+        inversion: r2(ads),
+        incorporaciones: delMes.filter((c) => !c.back && c.valor >= PROGRAMA).length + sinCobro.length,
+        facturacion: r2(delMes.reduce((t, c) => t + c.valor, 0) + sinCobro.reduce((t, x) => t + x.valor, 0)),
+        cash: r2(cash), feccu: r2(feccu), feccp: r2(feccp), beccu: r2(beccu), beccp: r2(beccp),
+        gastos: r2(ads + gastosOtros), gastosAdq: r2(ads + gastosCap),
+        activos: (mm === mesActual || mm === mesAnterior) && activas ? activas : null,
+        renovaciones: delMes.filter((c) => c.back && c.valor >= PROGRAMA).length,
+      };
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ventasPeriodo, kpiDias, cobradas, comisiones, gastos, datos.clientas, hoy]);
   const [incluirGastos, setIncluirGastos] = useState(true);
   const costeCaptacion = anuncios.gasto + gastosPeriodo.captacion;
   const baseCoste = incluirGastos ? costeCaptacion : anuncios.gasto;
@@ -2075,6 +2138,12 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
             </>
           );
         })()}
+
+        {pestana === "informe" && esAdmin && (
+          <Seccion titulo="Informe para el consultor" sub="Se rellena solo con los datos del panel. Puedes corregir cualquier casilla, y luego descargarlo en Excel o copiarlo para enviarlo.">
+            <InformeConsultor auto={autoInforme} guardadosIniciales={datos.informeConsultor || {}} hoy={hoy} />
+          </Seccion>
+        )}
 
         {pestana === "agenda" && (
           <>

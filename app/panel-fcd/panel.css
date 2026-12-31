@@ -656,3 +656,19 @@
   .pn-plant-tarjeta dd { margin: 0; font-weight: 600; }
   .pn-plant-tarjeta dd .pn-sub, .pn-plant-tarjeta dd .pn-pill { font-weight: 400; font-size: 11px; }
 }
+
+/* Informe para el consultor */
+.pn-inf-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; }
+.pn-inf-barra label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.pn-inf-acciones { display: inline-flex; gap: 8px; margin-left: auto; }
+.pn-inf td:first-child, .pn-inf th:first-child { position: sticky; left: 0; background: #fff; z-index: 1; min-width: 190px; }
+.pn-inf .pn-inf-sec td { background: var(--pn-bg-2, #f4f0eb); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.pn-inf-celda { white-space: nowrap; min-width: 130px; }
+.pn-inf-valor { background: none; border: 0; padding: 4px 6px; border-radius: 8px; font: inherit; color: inherit; cursor: text; text-align: right; }
+.pn-inf-valor:hover { background: rgba(0, 0, 0, .05); }
+.pn-inf-celda.is-vacia .pn-inf-valor { color: var(--pn-muted, #9a948d); }
+.pn-inf-celda.is-mano .pn-inf-valor { font-weight: 700; }
+.pn-inf-celda.is-mano .pn-inf-valor::before { content: "• "; color: #c2410c; }
+.pn-inf-reset { background: none; border: 0; cursor: pointer; color: var(--pn-muted, #9a948d); font-size: 13px; padding: 0 2px; }
+.pn-inf-input { width: 120px; text-align: right; padding: 4px 6px; }
+@media (max-width: 760px) { .pn-inf-acciones { margin-left: 0; } .pn-inf td:first-child, .pn-inf th:first-child { min-width: 140px; } }

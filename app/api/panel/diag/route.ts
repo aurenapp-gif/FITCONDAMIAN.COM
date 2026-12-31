@@ -90,6 +90,18 @@ export async function GET(req: Request) {
       return NextResponse.json({ ...r, plantillas: g.plantillas.map((p) => { const t = { e: 0, r: 0, o: 0, x: 0, a: 0, v: 0 }; g.filas.filter((f) => f.p === p.id && f.d >= desde).forEach((f) => { (Object.keys(t) as (keyof typeof t)[]).forEach((k) => { t[k] += f[k]; }); }); return { ...p, ...t }; }) });
     } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
   }
+  if (q._cobros) {
+    // Cobros pagados desde una fecha, sin datos personales (la clienta va como número), para revisar el informe del consultor.
+    const ventas = await leer<{ id: string; fuente: string; fecha: string; estado: string; importe: number; neto?: number; producto: string; email: string }[]>("ventas", []);
+    const manuales = await leer<{ id: string; fuente: string; fecha: string; estado: string; importe: number; neto?: number; producto: string; email: string }[]>("ventas_manuales", []);
+    const excl = await leer<Record<string, unknown>>("ventas_excluidas", {});
+    const ok = new Set(["APPROVED", "COMPLETE", "PAID"]);
+    const todas = [...ventas, ...manuales].filter((v) => ok.has(String(v.estado).toUpperCase()) && !excl[v.id]).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+    const idx = new Map<string, number>(); const cli = (v: { email: string; id: string }) => { const k = String(v.email || v.id).toLowerCase(); if (!idx.has(k)) idx.set(k, idx.size + 1); return idx.get(k)!; };
+    const previas = new Map<number, number>();
+    const filas = todas.map((v) => { const c = cli(v); const n = previas.get(c) || 0; previas.set(c, n + 1); return { fecha: v.fecha.slice(0, 10), fuente: v.fuente, importe: v.importe, neto: v.neto ?? null, producto: String(v.producto || "").slice(0, 60), clienta: c, compras_antes: n }; });
+    return NextResponse.json(filas.filter((f) => f.fecha >= String(q._cobros)));
+  }
   if (q._whop) {
     // Prueba de Whop (solo lectura, sin datos personales): cuántos cobros, por mes y moneda, y si llega el correo.
     if (!whopListo()) return NextResponse.json({ error: "Falta WHOP_API_KEY" });
