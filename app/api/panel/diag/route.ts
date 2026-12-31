@@ -3,7 +3,7 @@ import { cronCorrecto } from "../../../_panel/auth";
 import { ninjo, ninjoHerramienta } from "../../../_panel/ninjo";
 import { estudioAperturas, revisarOfertas } from "../../../_panel/sincronizar";
 import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "../../../_panel/meta";
-import { leer } from "../../../_panel/store";
+import { guardar, leer } from "../../../_panel/store";
 import { ventasWhop, whopListo } from "../../../_panel/ventas";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
 import { atribucionVentas, diaMadrid, estudioAperturasMeta, syncPlantillas, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
@@ -89,6 +89,18 @@ export async function GET(req: Request) {
       const desde = String(q.desde || "2000-01-01");
       return NextResponse.json({ ...r, plantillas: g.plantillas.map((p) => { const t = { e: 0, r: 0, o: 0, x: 0, a: 0, v: 0 }; g.filas.filter((f) => f.p === p.id && f.d >= desde).forEach((f) => { (Object.keys(t) as (keyof typeof t)[]).forEach((k) => { t[k] += f[k]; }); }); return { ...p, ...t }; }) });
     } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
+  }
+  if (q._informe) {
+    // Corrige una casilla del informe del consultor: _informe=AAAA-MM&k=fila&valor=número (valor vacío la devuelve al automático).
+    const mes = String(q._informe), k = String(q.k || "");
+    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes) || !/^[a-zA-Z]{2,20}$/.test(k)) return NextResponse.json({ error: "mes o fila no válidos" });
+    const todo = await leer<Record<string, { v?: Record<string, number>; foto?: Record<string, number>; actualizado?: string }>>("informe_consultor", {});
+    const m = { ...(todo[mes] || {}) }; m.v = { ...(m.v || {}) };
+    const n = q.valor === undefined || q.valor === "" ? null : Number(q.valor);
+    if (n === null) delete m.v[k]; else if (Number.isFinite(n)) m.v[k] = Math.round(n * 100) / 100; else return NextResponse.json({ error: "número no válido" });
+    m.actualizado = new Date().toISOString(); todo[mes] = m;
+    await guardar("informe_consultor", todo);
+    return NextResponse.json({ ok: true, mes: m });
   }
   if (q._cobros) {
     // Cobros pagados desde una fecha, sin datos personales (la clienta va como número), para revisar el informe del consultor.

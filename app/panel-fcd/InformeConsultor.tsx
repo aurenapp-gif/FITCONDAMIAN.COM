@@ -49,6 +49,7 @@ export const SECCIONES: { t: string; filas: Fila[] }[] = [
   ] },
 ];
 const FILAS = SECCIONES.flatMap((s) => s.filas);
+const BLOQUES = ["feccu", "feccp", "beccu", "beccp"];
 const MESES_L = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (mm: string) => `${MESES_L[Number(mm.slice(5, 7)) - 1]} ${mm.slice(0, 4)}`;
 const restarMes = (mm: string, n: number) => { const d = new Date(Date.UTC(Number(mm.slice(0, 4)), Number(mm.slice(5, 7)) - 1 - n, 1)); return d.toISOString().slice(0, 7); };
@@ -136,9 +137,17 @@ export default function InformeConsultor({ auto, guardadosIniciales, hoy }: { au
     const g = guardados[mm];
     if (g?.v && typeof g.v[f.k] === "number") return g.v[f.k];
     if (f.f && prof < 4) return f.f((k) => { const x = FILAS.find((y) => y.k === k); return x ? valorDe(mm, x, a, prof + 1) : null; });
-    const v = a[f.k];
-    if (v != null) return v;
-    return g?.foto && typeof g.foto[f.k] === "number" ? g.foto[f.k] : null;
+    const base = (k: string) => { const v = a[k]; return v != null ? v : g?.foto && typeof g.foto[k] === "number" ? g.foto[k] : null; };
+    // Si el cash total está corregido a mano, FECCU/FECCP/BECCU/BECCP sin corregir se reparten en la misma proporción para que cuadre.
+    if (BLOQUES.includes(f.k) && typeof g?.v?.cash === "number") {
+      const manuales = BLOQUES.filter((k) => typeof g.v![k] === "number");
+      const resto = g.v.cash - manuales.reduce((t, k) => t + g.v![k], 0);
+      const libres = BLOQUES.filter((k) => !manuales.includes(k));
+      const sumaLibres = libres.reduce((t, k) => t + (base(k) || 0), 0);
+      if (sumaLibres > 0) return Math.round(((base(f.k) || 0) * resto / sumaLibres) * 100) / 100;
+      return f.k === libres[0] ? Math.round(resto * 100) / 100 : 0;
+    }
+    return base(f.k);
   };
   const automatico = (mm: string, f: Fila) => (f.f ? null : autos[mm]?.[f.k] ?? guardados[mm]?.foto?.[f.k] ?? null);
 
@@ -238,7 +247,7 @@ export default function InformeConsultor({ auto, guardadosIniciales, hoy }: { au
           </tbody>
         </table>
       </div>
-      <p className="pn-sub">Pulsa cualquier casilla para corregirla; lo que escribas a mano queda en <b>negrita con un punto</b> y se guarda para ese mes (↺ vuelve al dato automático). Los % y ratios se recalculan con lo que corrijas. Las filas «a mano» no salen de ningún sistema: rellénalas tú. El cash es lo que llega tras las comisiones de cada plataforma. Pasa el ratón por el nombre de cada fila para ver cómo se calcula.</p>
+      <p className="pn-sub">Pulsa cualquier casilla para corregirla; lo que escribas a mano queda en <b>negrita con un punto</b> y se guarda para ese mes (↺ vuelve al dato automático). Los % y ratios se recalculan con lo que corrijas, y si corriges el Cash Collected Total, FECCU, FECCP, BECCU y BECCP se reparten en la misma proporción para que cuadre. Las filas «a mano» no salen de ningún sistema: rellénalas tú. El cash es lo que llega tras las comisiones de cada plataforma. Pasa el ratón por el nombre de cada fila para ver cómo se calcula.</p>
     </>
   );
 }
