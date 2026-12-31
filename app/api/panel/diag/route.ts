@@ -90,6 +90,18 @@ export async function GET(req: Request) {
       return NextResponse.json({ ...r, plantillas: g.plantillas.map((p) => { const t = { e: 0, r: 0, o: 0, x: 0, a: 0, v: 0 }; g.filas.filter((f) => f.p === p.id && f.d >= desde).forEach((f) => { (Object.keys(t) as (keyof typeof t)[]).forEach((k) => { t[k] += f[k]; }); }); return { ...p, ...t }; }) });
     } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
   }
+  if (q._bienv) {
+    // Todas las bienvenidas enviadas desde una fecha, estén donde estén en la conversación (no solo como primer mensaje).
+    const cache = await leer<Record<string, { msgs: { t: string; o: number; x?: string; k?: string }[] }>>("dms", {});
+    const desde = String(q._bienv);
+    let primero = 0, enMedio = 0, conversaciones = 0; const porDia: Record<string, number> = {};
+    for (const c of Object.values(cache)) {
+      let hay = false;
+      c.msgs.forEach((m, i) => { if (!m.o || diaMadrid(m.t) < desde || tipoApertura(m.x || "") !== "b") return; hay = true; if (i === 0) primero++; else enMedio++; porDia[diaMadrid(m.t)] = (porDia[diaMadrid(m.t)] || 0) + 1; });
+      if (hay) conversaciones++;
+    }
+    return NextResponse.json({ primero, enMedio, conversaciones, porDia });
+  }
   if (q._origenagendas) {
     try { return NextResponse.json(await syncOrigenAgendas()); } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
   }
