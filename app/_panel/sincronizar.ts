@@ -681,6 +681,55 @@ export async function syncPlantillas(): Promise<Record<string, unknown>> {
   function sum(g: Grupo) { let t = 0; g.filas.forEach((f) => { t += f.e; }); return t; }
 }
 
+// ---------- Origen de cada llamada agendada (para el informe del consultor) ----------
+// Une cada agenda con su conversación de Instagram (correo o teléfono escritos en el DM, o su usuario) y la clasifica:
+// bienvenida, outbound (mensaje a seguidora), inbound (nos escriben ellas), lead magnet o CTA de contenido, lead magnet o CTA de historia.
+export async function syncOrigenAgendas(): Promise<Record<string, unknown>> {
+  const [convs, agendas] = await Promise.all([
+    conversacionesMeta("2024-01-01"),
+    leer<{ id: string; email?: string; telefono?: string; instagram?: string; reservada: string; estado: string }[]>("agendas", []),
+  ]);
+  const tel9 = (t?: string) => String(t || "").replace(/\D/g, "").slice(-9);
+  const porEmail = new Map<string, Conversacion>(), porTel = new Map<string, Conversacion>(), porUsuario = new Map<string, Conversacion>();
+  for (const c of convs) {
+    if (c.contact_username) porUsuario.set(c.contact_username.toLowerCase(), c);
+    for (const m of c.messages || []) {
+      if (m.direction !== "INBOUND") continue;
+      const t = String(m.content || "");
+      (t.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).forEach((e) => porEmail.set(e.toLowerCase().replace(/\.$/, ""), c));
+      (t.match(/\+?\d[\d\s.-]{7,}\d/g) || []).forEach((p) => { const k = tel9(p); if (k.length === 9) porTel.set(k, c); });
+    }
+  }
+  const categoria = (c: Conversacion): string => {
+    const msgs = (c.messages || []).slice().sort((a, b) => String(a.sent_at || "").localeCompare(String(b.sent_at || "")));
+    const m0 = msgs[0];
+    if (!m0) return "otro";
+    if (m0.direction === "INBOUND" && (m0.type === "STORY_REPLY" || m0.type === "STORY_MENTION"))
+      return tienePalabraClave(m0.content || "") && palabras(m0.content || "").length <= 4 ? "lm_historia" : "cta_historia";
+    if (m0.direction === "OUTBOUND" && tipoApertura(m0.content || "") === "b") return "bienvenida";
+    const r = clasificar(c);
+    switch (r?.origen) {
+      case "bienvenida": return "bienvenida";
+      case "saludo": return "outbound";
+      case "historia": return "cta_historia";
+      case "leadmagnet": return "lm_contenido";
+      case "palabra": return "cta_contenido";
+      case "mensaje": return "inbound";
+      default: return "otro";
+    }
+  };
+  const origen: Record<string, string> = {};
+  const cuenta: Record<string, number> = {};
+  agendas.forEach((a) => {
+    const c = (a.email && porEmail.get(a.email.toLowerCase())) || (tel9(a.telefono).length === 9 && porTel.get(tel9(a.telefono))) || (a.instagram && porUsuario.get(a.instagram.toLowerCase().replace(/^@/, ""))) || undefined;
+    const cat = c ? categoria(c) : "sin";
+    origen[a.id] = cat; cuenta[cat] = (cuenta[cat] || 0) + 1;
+  });
+  await guardar("agendas_origen", { origen, calculado: new Date().toISOString() });
+  await marcarSync("agendas_origen");
+  return cuenta;
+}
+
 export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, historico = false): Promise<Record<string, unknown>> {
   const informe: Record<string, unknown> = { via, inicio: new Date().toISOString() };
   try {
@@ -697,6 +746,7 @@ export async function ejecutar(via: string, completo: boolean, diasEmbudo = 21, 
       try { informe.comentarios = await syncComentarios(45, 30000); } catch (e) { informe.comentarios = { error: e instanceof Error ? e.message : String(e) }; }
     }
     if (completo) { try { informe.embudo = await syncEmbudo(Math.min(400, Math.max(7, diasEmbudo))); } catch (e) { informe.embudo = { error: e instanceof Error ? e.message : String(e) }; } }
+    if (completo && !ninjoListo()) { try { informe.agendas_origen = await syncOrigenAgendas(); } catch (e) { informe.agendas_origen = { error: e instanceof Error ? e.message : String(e) }; } }
     if (completo && !ninjoListo()) { try { informe.plantillas = await syncPlantillas(); } catch (e) { informe.plantillas = { error: e instanceof Error ? e.message : String(e) }; } }
     informe.ok = true;
   } catch (e) {

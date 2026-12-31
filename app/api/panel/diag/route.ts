@@ -6,7 +6,7 @@ import { seguidoresDetalle, accionesRecientes, historiasMeta, pruebaDMs } from "
 import { guardar, leer } from "../../../_panel/store";
 import { ventasWhop, whopListo } from "../../../_panel/ventas";
 import { muestraDMs, sondeoDMs, syncComentarios, syncDMs } from "../../../_panel/dms";
-import { atribucionVentas, diaMadrid, estudioAperturasMeta, syncPlantillas, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
+import { atribucionVentas, diaMadrid, estudioAperturasMeta, syncOrigenAgendas, syncPlantillas, tipoApertura, syncEmbudo as embudoDe } from "../../../_panel/sincronizar";
 import { guardarClientas, leerClientas } from "../../../_panel/clientas";
 import { agendarGHL, bloquearGHL, calendariosGHL, ghlListo, huecosGHL, permisosGHL, syncGHL } from "../../../_panel/ghl";
 
@@ -89,6 +89,9 @@ export async function GET(req: Request) {
       const desde = String(q.desde || "2000-01-01");
       return NextResponse.json({ ...r, plantillas: g.plantillas.map((p) => { const t = { e: 0, r: 0, o: 0, x: 0, a: 0, v: 0 }; g.filas.filter((f) => f.p === p.id && f.d >= desde).forEach((f) => { (Object.keys(t) as (keyof typeof t)[]).forEach((k) => { t[k] += f[k]; }); }); return { ...p, ...t }; }) });
     } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
+  }
+  if (q._origenagendas) {
+    try { return NextResponse.json(await syncOrigenAgendas()); } catch (e) { return NextResponse.json({ error: String(e).slice(0, 300) }); }
   }
   if (q._informe) {
     // Corrige una casilla del informe del consultor: _informe=AAAA-MM&k=fila&valor=número (valor vacío la devuelve al automático).

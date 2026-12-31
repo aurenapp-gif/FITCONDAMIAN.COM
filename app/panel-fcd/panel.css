@@ -672,3 +672,4 @@
 .pn-inf-reset { background: none; border: 0; cursor: pointer; color: var(--pn-muted, #9a948d); font-size: 13px; padding: 0 2px; }
 .pn-inf-input { width: 120px; text-align: right; padding: 4px 6px; }
 @media (max-width: 760px) { .pn-inf-acciones { margin-left: 0; } .pn-inf td:first-child, .pn-inf th:first-child { min-width: 140px; } }
+.pn-inf-barra .pn-seg button.is-on { background: var(--pn-ink); color: #fff; }

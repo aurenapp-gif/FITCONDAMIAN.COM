@@ -48,7 +48,36 @@ export const SECCIONES: { t: string; filas: Fila[] }[] = [
     { k: "pgs", t: "% Grand Slam/Total clientes", tipo: "pct", ayuda: "Grand Slam aceptados ÷ clientes activos.", f: (g) => pc(g("gsAceptados"), g("activos")) },
   ] },
 ];
-const FILAS = SECCIONES.flatMap((s) => s.filas);
+export const SECCIONES_SETTING: { t: string; filas: Fila[] }[] = [
+  { t: "Setting", filas: [
+    { k: "bienv", t: "Bienvenidas", tipo: "int", ayuda: "Mensajes de bienvenida enviados a seguidoras nuevas en el mes." },
+    { k: "bienvResp", t: "Respuesta a Bienvenidas", tipo: "int", ayuda: "Bienvenidas del mes que recibieron respuesta." },
+    { k: "pBienvResp", t: "%Respuesta Bienvenidas", tipo: "pct", ayuda: "Respuestas ÷ bienvenidas enviadas.", f: (g) => pc(g("bienvResp"), g("bienv")) },
+    { k: "agBienv", t: "Agendas Bienvenidas", tipo: "int", ayuda: "Llamadas agendadas en el mes cuya conversación empezó con una bienvenida." },
+    { k: "pAgBienv", t: "% Agendas Bienvenidas", tipo: "pct", ayuda: "Agendas de bienvenidas ÷ bienvenidas enviadas.", f: (g) => pc(g("agBienv"), g("bienv")) },
+    { k: "inbounds", t: "Inbounds", tipo: "int", ayuda: "Personas que nos escriben primero por privado sin palabra clave." },
+    { k: "agInb", t: "Agendas Inbounds", tipo: "int", ayuda: "Llamadas agendadas en el mes de personas que nos escribieron primero." },
+    { k: "pAgInb", t: "% Agendas Inbounds", tipo: "pct", ayuda: "Agendas inbound ÷ inbounds.", f: (g) => pc(g("agInb"), g("inbounds")) },
+    { k: "outbound", t: "Outbound", tipo: "int", ayuda: "Mensajes de apertura enviados a seguidoras que ya nos seguían (y otros mensajes nuestros de apertura, sin bienvenidas ni historias)." },
+    { k: "agOut", t: "Agendas Outbound", tipo: "int", ayuda: "Llamadas agendadas en el mes cuya conversación empezó con un mensaje nuestro a una seguidora." },
+    { k: "pAgOut", t: "% Agendas Outbound", tipo: "pct", ayuda: "Agendas outbound ÷ outbound enviados.", f: (g) => pc(g("agOut"), g("outbound")) },
+    { k: "agLmCont", t: "Agendas Lead Magnet contenido", tipo: "int", ayuda: "Llamadas agendadas de personas que comentaron una palabra clave en una publicación." },
+    { k: "agCtaCont", t: "Agendas CTA contenido", tipo: "int", ayuda: "Llamadas agendadas de personas que escribieron por privado la palabra clave de una publicación (QUIERO…)." },
+    { k: "agLmHist", t: "Agendas Historias Lead Magnet", tipo: "int", ayuda: "Llamadas agendadas de personas que respondieron a una historia con una palabra clave." },
+    { k: "agCtaHist", t: "Agendas Historias CTA", tipo: "int", ayuda: "Llamadas agendadas de personas que respondieron o reaccionaron a una historia sin palabra clave (también cuando les escribimos tras reaccionar)." },
+  ] },
+  { t: "Ventas", filas: [
+    { k: "agendas", t: "Agendas", tipo: "int", ayuda: "Llamadas reservadas en el mes (sin las canceladas)." },
+    { k: "confirmadas", t: "Confirmadas", tipo: "int", ayuda: "Llamadas con fecha en el mes que siguen en pie (no canceladas)." },
+    { k: "realizadas", t: "Realizadas", tipo: "int", ayuda: "Llamadas del mes a las que la persona vino." },
+    { k: "pRealizadas", t: "% Realizadas", tipo: "pct", ayuda: "Realizadas ÷ confirmadas.", f: (g) => pc(g("realizadas"), g("confirmadas")) },
+    { k: "cerradas", t: "Cerradas", tipo: "int", ayuda: "Llamadas del mes que acabaron en venta." },
+    { k: "pCierre", t: "% Cierre", tipo: "pct", ayuda: "Cerradas ÷ realizadas.", f: (g) => pc(g("cerradas"), g("realizadas")) },
+  ] },
+];
+const INFORMES = { negocio: { t: "Negocio", hoja: "Negocio", secciones: SECCIONES }, setting: { t: "Setting y llamadas", hoja: "Setting y llamadas", secciones: SECCIONES_SETTING } };
+type Cual = keyof typeof INFORMES;
+const FILAS = [...SECCIONES, ...SECCIONES_SETTING].flatMap((s) => s.filas);
 const BLOQUES = ["feccu", "feccp", "beccu", "beccp"];
 const MESES_L = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (mm: string) => `${MESES_L[Number(mm.slice(5, 7)) - 1]} ${mm.slice(0, 4)}`;
@@ -95,12 +124,13 @@ function zip(archivos: { nombre: string; texto: string }[]): Uint8Array {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const ESTILO: Record<Tipo, number> = { int: 3, eur: 4, check: 4, pct: 5, ratio: 6 };
 function excel(meses: string[], valor: (mm: string, f: Fila) => number | null): Blob {
+  const hojas = (Object.keys(INFORMES) as Cual[]).map((c) => {
   const col = (i: number) => String.fromCharCode(65 + i);
   const txt = (r: string, s: string, est = 0) => `<c r="${r}" t="inlineStr"${est ? ` s="${est}"` : ""}><is><t xml:space="preserve">${esc(s)}</t></is></c>`;
   const filas: string[] = []; let r = 1;
-  filas.push(`<row r="${r}">${txt(`A${r}`, "Fit con Damián · Informe para el consultor", 1)}</row>`); r += 2;
+  filas.push(`<row r="${r}">${txt(`A${r}`, `Fit con Damián · Informe para el consultor · ${INFORMES[c].t}`, 1)}</row>`); r += 2;
   filas.push(`<row r="${r}">${txt(`A${r}`, "Métrica", 2)}${meses.map((m, i) => txt(`${col(i + 1)}${r}`, nombreMes(m), 2)).join("")}</row>`); r++;
-  SECCIONES.forEach((s) => {
+  INFORMES[c].secciones.forEach((s) => {
     filas.push(`<row r="${r}">${txt(`A${r}`, s.t, 2)}${meses.map((_, i) => txt(`${col(i + 1)}${r}`, "", 2)).join("")}</row>`); r++;
     s.filas.forEach((f) => {
       const celdas = meses.map((m, i) => { const v = valor(m, f); if (v == null) return ""; const x = f.tipo === "pct" ? v / 100 : v; return `<c r="${col(i + 1)}${r}" s="${ESTILO[f.tipo]}"><v>${Math.round(x * 10000) / 10000}</v></c>`; }).join("");
@@ -108,13 +138,15 @@ function excel(meses: string[], valor: (mm: string, f: Fila) => number | null): 
     });
   });
   const hoja = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="${meses.length + 1}" width="18" customWidth="1"/></cols><sheetData>${filas.join("")}</sheetData></worksheet>`;
+  return hoja;
+  });
   const estilos = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/><numFmt numFmtId="165" formatCode="0.0%"/><numFmt numFmtId="166" formatCode="0.00&quot; : 1&quot;"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEFEAE4"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const datos = zip([
-    { nombre: "[Content_Types].xml", texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { nombre: "[Content_Types].xml", texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((_, n) => `<Override PartName="/xl/worksheets/sheet${n + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
     { nombre: "_rels/.rels", texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
-    { nombre: "xl/workbook.xml", texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Informe" sheetId="1" r:id="rId1"/></sheets></workbook>` },
-    { nombre: "xl/_rels/workbook.xml.rels", texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
-    { nombre: "xl/worksheets/sheet1.xml", texto: hoja },
+    { nombre: "xl/workbook.xml", texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${(Object.keys(INFORMES) as Cual[]).map((c, n) => `<sheet name="${INFORMES[c].hoja}" sheetId="${n + 1}" r:id="rId${n + 1}"/>`).join("")}</sheets></workbook>` },
+    { nombre: "xl/_rels/workbook.xml.rels", texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((_, n) => `<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${n + 1}.xml"/>`).join("")}<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    ...hojas.map((h, n) => ({ nombre: `xl/worksheets/sheet${n + 1}.xml`, texto: h })),
     { nombre: "xl/styles.xml", texto: estilos },
   ]);
   return new Blob([datos.buffer as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
@@ -124,6 +156,8 @@ export default function InformeConsultor({ auto, guardadosIniciales, hoy }: { au
   const mesDefecto = Number(hoy.slice(8, 10)) <= 10 ? restarMes(hoy.slice(0, 7), 1) : hoy.slice(0, 7);
   const [mes, setMes] = useState(mesDefecto);
   const [nCols, setNCols] = useState(1);
+  const [cual, setCual] = useState<Cual>("negocio");
+  const secciones = INFORMES[cual].secciones;
   const [guardados, setGuardados] = useState<Record<string, MesGuardado>>(guardadosIniciales || {});
   const [editando, setEditando] = useState<{ mm: string; k: string; texto: string } | null>(null);
   const [aviso, setAviso] = useState("");
@@ -187,18 +221,19 @@ export default function InformeConsultor({ auto, guardadosIniciales, hoy }: { au
     const url = URL.createObjectURL(b);
     const a = document.createElement("a"); a.href = url; a.download = `Informe consultor ${meses.length > 1 ? `${nombreMes(meses[0])} - ` : ""}${nombreMes(meses[meses.length - 1])}.xlsx`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-    guardarFotos(); setAviso("Excel descargado.");
+    guardarFotos(); setAviso("Excel descargado (una hoja por informe).");
   }
   function copiar() {
     const cab = ["Métrica", ...meses.map(nombreMes)].join("\t");
     const lineas: string[] = [cab];
-    SECCIONES.forEach((s) => { lineas.push(s.t); s.filas.forEach((f) => lineas.push([f.t, ...meses.map((mm) => { const v = valorDe(mm, f); return v == null ? "" : String(Math.round((f.tipo === "pct" ? v / 100 : v) * 10000) / 10000); })].join("\t"))); });
+    secciones.forEach((s) => { lineas.push(s.t); s.filas.forEach((f) => lineas.push([f.t, ...meses.map((mm) => { const v = valorDe(mm, f); return v == null ? "" : String(Math.round((f.tipo === "pct" ? v / 100 : v) * 10000) / 10000); })].join("\t"))); });
     navigator.clipboard?.writeText(lineas.join("\n")).then(() => { setAviso("Copiado: pégalo en Google Sheets o Excel."); guardarFotos(); }, () => setAviso("No se ha podido copiar."));
   }
 
   return (
     <>
       <div className="pn-inf-barra">
+        <div className="pn-seg" role="group" aria-label="Informe">{(Object.keys(INFORMES) as Cual[]).map((c) => <button key={c} type="button" aria-pressed={cual === c} className={cual === c ? "is-on" : undefined} onClick={() => { setCual(c); setEditando(null); }}>{INFORMES[c].t}</button>)}</div>
         <label>Mes <select className="pn-input" value={mes} onChange={(e) => setMes(e.target.value)}>{opcionesMes.map((m) => <option key={m} value={m}>{nombreMes(m)}{m === hoy.slice(0, 7) ? " (en curso)" : ""}</option>)}</select></label>
         <label>Ver <select className="pn-input" value={nCols} onChange={(e) => setNCols(Number(e.target.value))}>{[1, 3, 6, 12].map((n) => <option key={n} value={n}>{n === 1 ? "solo este mes" : `${n} meses`}</option>)}</select></label>
         <span className="pn-inf-acciones">
@@ -211,7 +246,7 @@ export default function InformeConsultor({ auto, guardadosIniciales, hoy }: { au
         <table className="pn-table pn-inf">
           <thead><tr><th>Métrica</th>{meses.map((m) => <th key={m} className="r">{nombreMes(m)}{m === hoy.slice(0, 7) && <span className="pn-vivo">en curso</span>}</th>)}</tr></thead>
           <tbody>
-            {SECCIONES.map((s) => (
+            {secciones.map((s) => (
               <Seccion key={s.t} titulo={s.t} n={meses.length}>
                 {s.filas.map((f) => (
                   <tr key={f.k}>

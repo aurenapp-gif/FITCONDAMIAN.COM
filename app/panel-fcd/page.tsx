@@ -39,7 +39,7 @@ export default async function Panel() {
       await Promise.race([ejecutar("apertura", false).catch(() => null), new Promise((r) => setTimeout(r, 12000))]);
     }
   }
-  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas, bloqueos, plantillas, informeConsultor] = await Promise.all([
+  const [embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, registro, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas, bloqueos, plantillas, informeConsultor, agendasOrigen] = await Promise.all([
     L<Datos["embudo"]>("embudo", "embudo", {}),
     L<Datos["contenido"]>("contenido", "contenido", {}),
     L<Datos["seguidores"]>("seguidores", "seguidores", {}),
@@ -70,6 +70,7 @@ export default async function Panel() {
     L<NonNullable<Datos["bloqueos"]>>("bloqueos", "bloqueos", []),
     L<Datos["plantillas"]>("plantillas", "plantillas", null),
     esEquipo ? Promise.resolve({}) : leer<NonNullable<Datos["informeConsultor"]>>("informe_consultor", {}),
+    esEquipo ? Promise.resolve(null) : leer<Datos["agendasOrigen"]>("agendas_origen", null),
   ]);
   // Los anuncios de hace más de 120 días se agrupan por día y campaña para no cargar el navegador con miles de filas.
   if (anuncios?.filas?.length) {
@@ -89,7 +90,7 @@ export default async function Panel() {
     <PanelClient
       almacen={listo}
       conexiones={{ ninjo: conNinjo, ultimoError: !esEquipo && ultimo && !ultimo.ok ? ultimo.error || "error" : null, meta: metaListo(), stripe: stripeListo(), hotmart: hotmartListo(), whop: whopListo() }}
-      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas, bloqueos, plantillas, informeConsultor }}
+      datos={{ embudo, contenido, seguidores, agendas, perfil, publicaciones, origenes, resultados, meta, control, ventas, ventasManuales, anuncios, instagram, estudios, competidores, valoresVenta, gastos, ventasExcluidas, comisiones, tareasHechas, recorridos, creativos, historias, ofertas, clientas, bloqueos, plantillas, informeConsultor, agendasOrigen }}
       usuario={esEquipo ? { rol: "equipo", nombre: sesion.nombre || sesion.email, email: sesion.email, areas } : { rol: "duena", nombre: "Admin", email: "", areas }}
     />
   );

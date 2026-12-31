@@ -74,6 +74,7 @@ export type Datos = {
   clientas: { activas: string[]; actualizado?: string; autor?: string };
   bloqueos?: Bloqueo[];
   informeConsultor?: Record<string, MesGuardado>;
+  agendasOrigen?: { origen: Record<string, string>; calculado?: string } | null;
   plantillas?: { plantillas: { id: string; tipo: string; texto: string; desde: string; hasta: string }[]; filas: { p: string; d: string; e: number; r: number; o: number; x: number; a: number; v: number }[]; calculado?: string } | null;
 };
 type HistoriaIG = { id: string; fecha: string; tipo: string; enlace?: string; texto?: string; m: Record<string, number>; nav?: Record<string, number>; img?: boolean; leida: string; lecturas: number };
@@ -847,7 +848,21 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       const mesActual = hoy.slice(0, 7);
       const mesAnterior = (() => { const d = new Date(Date.UTC(Number(mesActual.slice(0, 4)), Number(mesActual.slice(5, 7)) - 2, 1)); return d.toISOString().slice(0, 7); })();
       const activas = (datos.clientas?.activas || []).length;
+      // Setting: aperturas del embudo diario y agendas del mes por el origen de su conversación.
+      let bienv = 0, bienvResp = 0, outbound = 0;
+      Object.entries(datos.embudo).forEach(([d, e]) => { if (!d.startsWith(mm) || d > hoy) return; bienv += num(e.ap_b); bienvResp += num(e.ap_b_resp); outbound += num(e.ap_s) + num(e.ap_o); });
+      const orig = datos.agendasOrigen?.origen || {};
+      const hayOrigen = Boolean(datos.agendasOrigen);
+      const porOrigen: Record<string, number> = {};
+      const vivas = datos.agendas.filter((a) => a.estado !== "CANCELLED");
+      vivas.forEach((a) => { if (a.reservada && diaDe(a.reservada).startsWith(mm)) { const o = orig[a.id] || "sin"; porOrigen[o] = (porOrigen[o] || 0) + 1; } });
+      const deOrigen = (o: string) => (hayOrigen ? porOrigen[o] || 0 : null);
       return {
+        bienv, bienvResp, inbounds: k.inbound || 0, outbound,
+        agBienv: deOrigen("bienvenida"), agInb: deOrigen("inbound"), agOut: deOrigen("outbound"),
+        agLmCont: deOrigen("lm_contenido"), agCtaCont: deOrigen("cta_contenido"), agLmHist: deOrigen("lm_historia"), agCtaHist: deOrigen("cta_historia"),
+        agendas: k.agendadas || 0, confirmadas: vivas.filter((a) => diaDe(a.fecha).startsWith(mm)).length,
+        realizadas: k.tomadas || 0, cerradas: k.ventasLlamada || 0,
         seguidores: k.nuevos == null ? null : k.nuevos,
         inversion: r2(ads),
         incorporaciones: delMes.filter((c) => !c.back && c.valor >= PROGRAMA).length + sinCobro.length,
@@ -859,7 +874,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
       };
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ventasPeriodo, kpiDias, cobradas, comisiones, gastos, datos.clientas, hoy]);
+  }, [ventasPeriodo, kpiDias, cobradas, comisiones, gastos, datos.clientas, datos.embudo, datos.agendas, datos.agendasOrigen, hoy]);
   const [incluirGastos, setIncluirGastos] = useState(true);
   const costeCaptacion = anuncios.gasto + gastosPeriodo.captacion;
   const baseCoste = incluirGastos ? costeCaptacion : anuncios.gasto;
@@ -2140,7 +2155,7 @@ export default function PanelClient({ datos: datosIniciales, almacen, conexiones
         })()}
 
         {pestana === "informe" && esAdmin && (
-          <Seccion titulo="Informe para el consultor" sub="Se rellena solo con los datos del panel. Puedes corregir cualquier casilla, y luego descargarlo en Excel o copiarlo para enviarlo.">
+          <Seccion titulo="Informe para el consultor" sub="Dos informes: «Negocio» y «Setting y llamadas». Se rellenan solos con los datos del panel; puedes corregir cualquier casilla y luego descargarlo en Excel (una hoja por informe) o copiarlo para enviarlo.">
             <InformeConsultor auto={autoInforme} guardadosIniciales={datos.informeConsultor || {}} hoy={hoy} />
           </Seccion>
         )}
